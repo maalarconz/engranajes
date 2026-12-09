@@ -27,8 +27,9 @@ button,input,select{font:inherit;color:inherit}
 header{padding:22px max(3vw,16px) 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
 h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;text-wrap:balance}
 header p{margin:0;color:var(--mute);font-size:15px;max-width:70ch}
-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:6px max(3vw,16px) 28px}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto 1fr;grid-template-areas:"stage side" "tbl side";gap:16px;padding:6px max(3vw,16px) 32px}
+.stage{grid-area:stage}aside{grid-area:side;align-self:start}.tbl{grid-area:tbl;align-self:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"stage" "side" "tbl"}}
 .stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);height:clamp(420px,70vh,760px);touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .stage canvas.dragging{cursor:grabbing}
@@ -63,6 +64,14 @@ aside{display:flex;flex-direction:column;gap:12px}
 .card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px}
 .card h2{font-size:20px;margin:0 0 8px;line-height:1.1}
 .read .lbl{font-size:14px;color:var(--mute)}
+.read summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;margin:-10px 0;cursor:pointer}
+.read summary::-webkit-details-marker{display:none}
+.read summary .lbl{flex:1}
+.read summary b{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:24px;color:var(--out);white-space:nowrap}
+.read[open] summary b{display:none}
+.chev{width:10px;height:10px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-3px);transition:transform .2s}
+.read[open] .chev{transform:rotate(-135deg) translate(-2px,0)}
+.read[open] summary{margin-bottom:6px}
 .big{font-size:clamp(44px,6vw,64px);line-height:1;font-weight:700;color:var(--out);white-space:nowrap}
 .big small{font-size:22px;color:var(--ink);font-weight:600}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px;font-size:15px}
@@ -81,8 +90,8 @@ select{width:100%}
 .empty{color:var(--mute);font-size:14px;margin:0}
 </style>
   <aside>
-    <div class="card read">
-      <div class="lbl">Velocidad de salida</div>
+    <details class="card read" id="readD">
+      <summary><span class="lbl">Velocidad de salida</span><b id="outMini">—</b><span class="chev" aria-hidden="true"></span></summary>
       <div class="big" id="outV">—</div>
       <dl class="facts">
         <dt>Sentido</dt><dd class="wrap" id="outDir">—</dd>
@@ -90,7 +99,7 @@ select{width:100%}
         <dt>Par de salida (ideal)</dt><dd id="torque">—</dd>
       </dl>
       <div class="chain" id="chain"></div>
-    </div>
+    </details>
 
     <div class="card">
       <h2>Motor</h2>
@@ -140,10 +149,16 @@ select{width:100%}
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
   </aside>
+  <section class="tbl">
+    <h2>Todas las ruedas</h2>
+    <div class="scroll">
+    <table class="stack"><thead><tr><th>Rueda</th><th>Tamaño</th><th>Velocidad (rpm)</th><th>Sentido</th><th>Papel</th></tr></thead><tbody id="tb"></tbody></table>
+    </div>
+  </section>
 </main>
 
 <style>
-.tbl{padding:0 max(3vw,16px) 40px}
+.tbl{padding:0}
 .tbl h2{font-size:22px;margin:0 0 8px}
 table{border-collapse:collapse;width:100%;max-width:900px;font-size:15px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
@@ -151,13 +166,10 @@ th{color:var(--mute);font-weight:500}
 td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 .sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
-<section class="tbl">
-  <h2>Todas las ruedas</h2>
-  <div class="scroll">
-  <table class="stack"><thead><tr><th>Rueda</th><th>Tamaño</th><th>Velocidad (rpm)</th><th>Sentido</th><th>Papel</th></tr></thead><tbody id="tb"></tbody></table>
-  </div>
-</section>
+
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script>
@@ -380,7 +392,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   $('simV').textContent=Math.round(sim*100)+' %';$('simR').value=Math.round(Math.sqrt(sim)*100);$('play').textContent=playing?'Pausa':'Reanudar';
   const warn=$('warn');const msgs=[];if(locked)msgs.push('Tren bloqueado: las ruedas reciben giros incompatibles (un bucle con un número impar de engranes, o una cadena entre ruedas que ya engranan entre sí).');
   if(bad.size)msgs.push('Hay ruedas que chocan (en rojo). Sepáralas o engránalas.');warn.style.display=msgs.length?'block':'none';warn.textContent=msgs.join(' ');
-  const outV=$('outV'),fact=(id,t)=>$(id).textContent=t;
+  const outV=$('outV'),fact=(id,t)=>$(id).textContent=t;queueMicrotask(()=>{$('outMini').textContent=outV.textContent});
   if(!m){outV.textContent='—';fact('outDir','Elige un engranaje motor');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
   else if(!o){outV.textContent='—';fact('outDir','Marca una rueda de salida');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
   else if(locked){outV.innerHTML='0 <small>rpm</small>';fact('outDir','Bloqueado');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
