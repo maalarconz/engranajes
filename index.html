@@ -387,7 +387,14 @@ function drawChain(c){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;
     if(c.type==='belt'){const{h,len}=geo,e0=geo.eng[0],s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0,n=Math.max(6,Math.round(len/22)),per=len/n;
       ctx.beginPath();ctx.moveTo(h[0].x,h[0].y);for(const q of h)ctx.lineTo(q.x,q.y);ctx.closePath();ctx.lineJoin='round';
       ctx.lineWidth=1.9*M;ctx.strokeStyle='#2f2b27';ctx.stroke();ctx.lineWidth=0.9*M;ctx.strokeStyle='#4a443d';ctx.stroke();
-      ctx.setLineDash([per*0.28,per*0.72]);ctx.lineDashOffset=-(((s0%len)+len)%len);ctx.lineWidth=1.5*M;ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineCap='butt';ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;return}const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
+      ctx.setLineDash([per*0.28,per*0.72]);ctx.lineDashOffset=-(((s0%len)+len)%len);ctx.lineWidth=1.5*M;ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineCap='butt';ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
+      // la correa va metida en la garganta: el borde frontal de cada polea tapa su parte interior
+      for(const id of geo.eng){const g=byId(id);if(!g||!isP(g))continue;const p=P.get(id),r=R(g),ro=r+0.35*M,ri=r-1.2*M,a=ANG.has(id)?ANG.get(id):(g.rest||0);
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);const fl=new Path2D();fl.arc(0,0,ro,0,TAU);fl.moveTo(ri,0);fl.arc(0,0,ri,0,TAU,true);
+        ctx.fillStyle=bad.has(id)?'#d7262e':g.color;ctx.fill(fl,'evenodd');
+        const gr=ctx.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');ctx.fillStyle=gr;ctx.fill(fl,'evenodd');
+        ctx.beginPath();ctx.arc(0,0,ro,0,TAU);ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=1/view.s;ctx.stroke();ctx.restore()}
+      return}const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
     const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;const off=((s0%len)+len)%len;const pins=[];
     for(let k=0;k<n;k++){const t=(off+k*pp)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
     ctx.lineCap='round';
