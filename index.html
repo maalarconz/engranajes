@@ -146,6 +146,7 @@ select{width:100%}
       <h2>Ejemplos</h2>
       <div class="row"><select id="ex" aria-label="Cargar ejemplo">
         <option value="">Cargar un ejemplo…</option>
+        <option value="motor">Solo un engranaje con motot</option>
         <option value="simple">Reductora simple 20 → 60</option>
         <option value="compound">Tren compuesto (i = 9)</option>
         <option value="idler">Con rueda loca (mismo sentido)</option>
@@ -277,6 +278,7 @@ function removeGear(g){snapshot();layout();for(const c of gears)if(c.parent===g.
 
 /* ---------- ejemplos ---------- */
 function example(k){snapshot();chains=[];gears=[];labels=[];selL=null;nid=1;ci=0;motorId=outId=null;sel=null;
+  if(k==='motor'){const a=addGear({z:20,x:-120,y:0});motorId=a.id;outId=b.id}
   if(k==='simple'){const a=addGear({z:20,x:-120,y:0});const b=addGear({z:60,parent:a.id,rel:'mesh',th:0});motorId=a.id;outId=b.id}
   if(k==='compound'){const a=addGear({z:15,x:-160,y:60});const b=addGear({z:45,parent:a.id,rel:'mesh',th:-0.35});
     const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:0.6});motorId=a.id;outId=d.id}
