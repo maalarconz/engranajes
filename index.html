@@ -293,6 +293,13 @@ function finishStroke(raw){const enc=enclosedGears(raw);
   if(best){g.parent=best.h.id;g.rel=best.rel;if(best.th!=null)g.th=best.th}
   if(motorId==null)motorId=g.id;sel=g.id;changed();
   toast('Rueda de Z'+a.z+(a.counted?' (dientes contados en tu dibujo)':'')+(best?(best.rel==='axle'?', en el eje de la rueda '+best.h.id:', engranada con la rueda '+best.h.id):''))}
+function drawChain(c){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
+    const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;const off=((s0%len)+len)%len;const pins=[];
+    for(let k=0;k<n;k++){const t=(off+k*pp)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
+    ctx.lineCap='round';
+    for(let k=0;k<n;k++){const a=pins[k],b=pins[(k+1)%n];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.lineWidth=k%2?2.3*M:1.7*M;ctx.strokeStyle=k%2?'#41454c':'#9aa0a8';ctx.stroke()}
+    for(const q of pins){ctx.beginPath();ctx.arc(q.x,q.y,0.5*M,0,TAU);ctx.fillStyle='#2a2c30';ctx.fill();ctx.beginPath();ctx.arc(q.x-0.15*M,q.y-0.15*M,0.18*M,0,TAU);ctx.fillStyle='#c9ced4';ctx.fill()}}
 function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),mot=css('--motor'),out=css('--out');
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=paper;ctx.fillRect(0,0,cw,ch);
   // retícula de plano
@@ -301,7 +308,10 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
   for(let y=((view.y%step)+step)%step;y<ch;y+=step){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(cw,Math.round(y)+.5)}ctx.stroke();
   const list=[...gears].sort((a,b)=>L.get(a.id)-L.get(b.id));
   ctx.setTransform(dpr*view.s,0,0,dpr*view.s,dpr*view.x,dpr*view.y);
-  for(const g of list){const p=P.get(g.id),{pa,hub}=gearPath(g.z),a=ANG.has(g.id)?ANG.get(g.id):(g.rest||0);
+  const chainLayer=c=>{const geo=CG.get(c.id);return geo&&geo.eng.length?Math.max(...geo.eng.map(id=>L.get(id))):0};
+  const layers=[...new Set([...gears.map(g=>L.get(g.id)),...chains.map(chainLayer)])].sort((x,y)=>x-y);
+  for(const lay of layers){
+  for(const g of list){if(L.get(g.id)!==lay)continue;const p=P.get(g.id),{pa,hub}=gearPath(g.z),a=ANG.has(g.id)?ANG.get(g.id):(g.rest||0);
     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);
     ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=8*view.s;ctx.shadowOffsetY=3;
     ctx.fillStyle=bad.has(g.id)?'#d7262e':g.color;ctx.fill(pa,'evenodd');ctx.shadowColor='transparent';
@@ -313,13 +323,7 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,R(g)+M+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
-  for(const c of chains){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)continue;const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
-    const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;const off=((s0%len)+len)%len;const pins=[];
-    for(let k=0;k<n;k++){const t=(off+k*pp)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
-    ctx.lineCap='round';
-    for(let k=0;k<n;k++){const a=pins[k],b=pins[(k+1)%n];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
-      ctx.lineWidth=k%2?2.3*M:1.7*M;ctx.strokeStyle=k%2?'#41454c':'#9aa0a8';ctx.stroke()}
-    for(const q of pins){ctx.beginPath();ctx.arc(q.x,q.y,0.5*M,0,TAU);ctx.fillStyle='#2a2c30';ctx.fill();ctx.beginPath();ctx.arc(q.x-0.15*M,q.y-0.15*M,0.18*M,0,TAU);ctx.fillStyle='#c9ced4';ctx.fill()}}
+  for(const c of chains)if(chainLayer(c)===lay)drawChain(c)}
   if(stroke.length>1){ctx.beginPath();ctx.moveTo(stroke[0].x,stroke[0].y);for(const p of stroke)ctx.lineTo(p.x,p.y);
     ctx.strokeStyle=out;ctx.lineWidth=3/view.s;ctx.lineJoin=ctx.lineCap='round';ctx.stroke()}
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
