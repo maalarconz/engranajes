@@ -33,7 +33,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:a
 .stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);height:clamp(420px,70vh,760px);touch-action:none}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .stage canvas.dragging{cursor:grabbing}
-.tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.tools{position:absolute;right:10px;top:10px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 20px)}
 .tools button,.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}
 .tools button:hover,.btn:hover{border-color:var(--mute)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--out);outline-offset:2px}
@@ -42,6 +42,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .toast.on{opacity:1}
 .tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stage.drawing canvas{cursor:crosshair}
+.stage.labeling canvas{cursor:text}
+.labed{position:absolute;display:none;transform:translate(-50%,-50%);height:auto;padding:4px 8px;border:2px solid var(--out);border-radius:6px;background:var(--card);color:var(--ink);font-weight:600;text-align:center;line-height:1.2}
 .warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 </style>
 
@@ -50,13 +52,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
     <div class="warn" id="warn"></div>
     <div class="toast" id="toast" role="status"></div>
+    <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
+      <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
+    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano, y con Aa Etiqueta escribir notas en cualquier punto del plano. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
   </section>
 
 <style>
@@ -80,7 +84,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
 .row label{font-size:14px;color:var(--mute);flex:1 1 100%}
 input[type=range]{flex:1;accent-color:var(--brass);height:44px}
-input[type=number],select{width:92px;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=number],input[type=text],select{width:92px;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 select{width:100%}
 .seg{display:flex;flex:1}.seg button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
@@ -132,6 +136,12 @@ select{width:100%}
         <input type="number" id="newZ" min="6" max="200" value="30"><button class="btn" id="bAdd" style="flex:1">Añadir rueda suelta</button></div>
     </div>
 
+    <div class="card" id="labCard" hidden>
+      <h2>Etiqueta</h2>
+      <div class="row"><label for="labTxt">Texto (arrástrala en el lienzo para moverla; doble clic para editarla allí)</label>
+        <input type="text" id="labTxt" maxlength="80" autocomplete="off" style="flex:1;width:auto"><button class="btn" id="labDel">Eliminar</button></div>
+    </div>
+
     <div class="card">
       <h2>Ejemplos</h2>
       <div class="row"><select id="ex" aria-label="Cargar ejemplo">
@@ -177,6 +187,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 const M=4,TAU=Math.PI*2,COLORS=['#c9a13b','#8d99a6','#c4703f','#4f6d8f','#a7834f','#6f747c'];
 const $=id=>document.getElementById(id);
 let chains=[],gears=[],nid=1,motorId=null,outId=null,rpm=120,dir=1,sim=0.2,playing=true,sel=null,ci=0;
+let labels=[],selL=null,labelMode=false,editing=null;
 let view={x:0,y:0,s:1},A=0,dirtyUI=true,dirtySave=false,undoStack=[];
 const byId=id=>gears.find(g=>g.id===id);
 const isP=g=>g.kind==='pulley';
@@ -237,8 +248,8 @@ function angles(){if(!order.length)return;ANG.set(order[0],A);
     ANG.set(v,th+Math.PI-Math.PI/zv-(zu/zv)*(ANG.get(u)-th))}}
 const speed=id=>locked||!W.has(id)?0:W.get(id);
 
-function snapshot(){undoStack.push(JSON.stringify({gears,chains,nid,motorId,outId,rpm,dir,ci}));if(undoStack.length>60)undoStack.shift()}
-function restore(s){const o=JSON.parse(s);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];if(sel!=null&&!byId(sel))sel=null;changed()}
+function snapshot(){undoStack.push(JSON.stringify({gears,chains,labels,nid,motorId,outId,rpm,dir,ci}));if(undoStack.length>60)undoStack.shift()}
+function restore(s){const o=JSON.parse(s);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];labels=o.labels||[];if(sel!=null&&!byId(sel))sel=null;if(selL!=null&&!labById(selL))selL=null;changed()}
 function changed(){solve();dirtySave=true}
 function addGear(o){const g=Object.assign({id:nid++,kind:'gear',z:30,parent:null,rel:null,th:0,x:0,y:0,l0:0,color:COLORS[ci++%COLORS.length]},o);gears.push(g);return g}
 function descendants(id){const s=new Set([id]);let grow=true;while(grow){grow=false;for(const g of gears)if(g.parent!=null&&s.has(g.parent)&&!s.has(g.id)){s.add(g.id);grow=true}}return s}
@@ -249,11 +260,23 @@ function addMeshed(to,z){if(!to||isP(to))return;snapshot();const g=addGear({z,pa
   for(let k=0;k<48;k++){g.th=k*TAU/48;const c=clearance(g);if(c>=4){bt=g.th;best=c;break}if(c>best){best=c;bt=g.th}}
   g.th=bt;sel=g.id;changed()}
 function addAxle(to,spec){snapshot();const g=addGear({...spec,parent:to.id,rel:'axle'});sel=g.id;changed()}
+/* ---------- etiquetas libres ---------- */
+const LF=15;// tamaño de letra de las etiquetas, en unidades del plano
+const labById=id=>labels.find(l=>l.id===id);
+function labelBox(l){ctx.font='600 '+LF+'px Barlow, sans-serif';const w=ctx.measureText(l.text||' ').width+16,h=LF*1.8;return{x:l.x-w/2,y:l.y-h/2,w,h}}
+function hitLabel(w){for(let i=labels.length-1;i>=0;i--){const b=labelBox(labels[i]);if(w.x>=b.x&&w.x<=b.x+b.w&&w.y>=b.y&&w.y<=b.y+b.h)return labels[i]}return null}
+function removeLabel(l){if(!l)return;snapshot();labels=labels.filter(x=>x!==l);if(selL===l.id)selL=null;changed()}
+function editLabel(l,isNew){const ed=$('labEd');editing={l,isNew};ed.value=l.text;ed.size=Math.max(10,l.text.length+2);ed.style.display='block';placeEditor();ed.focus();ed.select()}
+function placeEditor(){if(!editing)return;const ed=$('labEd'),l=editing.l;ed.style.left=(l.x*view.s+view.x)+'px';ed.style.top=(l.y*view.s+view.y)+'px';ed.style.fontSize=Math.max(13,LF*view.s)+'px'}
+function closeEditor(save){if(!editing)return;const{l,isNew}=editing,ed=$('labEd'),v=ed.value.trim();editing=null;ed.style.display='none';
+  if(save&&v){if(isNew){snapshot();l.text=v;labels.push(l);selL=l.id;sel=null;changed()}else if(v!==l.text){snapshot();l.text=v;changed()}}
+  else if(save&&!isNew)removeLabel(l);
+  dirtyUI=true}
 function removeGear(g){snapshot();layout();for(const c of gears)if(c.parent===g.id)detach(c);gears=gears.filter(x=>x!==g);chains=chains.map(c=>({...c,m:c.m.filter(i=>i!==g.id)})).filter(c=>c.m.length>=2);
   if(motorId===g.id)motorId=null;if(outId===g.id)outId=null;if(sel===g.id)sel=null;changed()}
 
 /* ---------- ejemplos ---------- */
-function example(k){snapshot();chains=[];gears=[];nid=1;ci=0;motorId=outId=null;sel=null;
+function example(k){snapshot();chains=[];gears=[];labels=[];selL=null;nid=1;ci=0;motorId=outId=null;sel=null;
   if(k==='simple'){const a=addGear({z:20,x:-120,y:0});const b=addGear({z:60,parent:a.id,rel:'mesh',th:0});motorId=a.id;outId=b.id}
   if(k==='compound'){const a=addGear({z:15,x:-160,y:60});const b=addGear({z:45,parent:a.id,rel:'mesh',th:-0.35});
     const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:0.6});motorId=a.id;outId=d.id}
@@ -290,7 +313,9 @@ function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia(
   if(k!==colKey){colCache.clear();colKey=k}if(!colCache.has(v)){probe.style.color='var('+v+')';colCache.set(v,getComputedStyle(probe).color)}return colCache.get(v)}
 let drag=null,preview=null,drawMode=false,stroke=[];
 const HINT_MOVE=$('hint').textContent,HINT_DRAW='Dibuja la silueta de una rueda: un círculo (los dientes salen de su tamaño) o una rueda con sus dientes (se cuentan); si eliges Polea en el panel, el círculo será una polea. Trázala junto a otra para engranarla, o sobre su centro para el mismo eje. Rodea dos o más engranajes para unirlos con cadena, o dos o más poleas para unirlas con correa.';
-function setDraw(on){drawMode=on;$('drawBtn').setAttribute('aria-pressed',on);st.classList.toggle('drawing',on);$('hint').textContent=on?HINT_DRAW:HINT_MOVE}
+function setDraw(on){if(on&&labelMode)setLabelMode(false);drawMode=on;$('drawBtn').setAttribute('aria-pressed',on);st.classList.toggle('drawing',on);$('hint').textContent=on?HINT_DRAW:HINT_MOVE}
+const HINT_LABEL='Toca cualquier punto del lienzo para colocar una etiqueta y escribe su texto (Intro para terminar, Esc para cancelar). Después puedes arrastrarla, editarla con doble clic o borrarla con Supr.';
+function setLabelMode(on){if(on&&drawMode)setDraw(false);labelMode=on;$('labBtn').setAttribute('aria-pressed',on);st.classList.toggle('labeling',on);$('hint').textContent=on?HINT_LABEL:drawMode?HINT_DRAW:HINT_MOVE}
 let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
 function resample(pts,n){const d=[0];for(let i=1;i<pts.length;i++)d.push(d[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
   const tot=d[d.length-1],out=[];let j=0;for(let k=0;k<n;k++){const t=tot*k/n;while(j<d.length-2&&d[j+1]<t)j++;const f=(t-d[j])/((d[j+1]-d[j])||1);
@@ -384,7 +409,13 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     const l2=locked&&W.has(g.id)?'bloqueado':W.has(g.id)?fmtRpm(w)+' rpm '+(w>0?'↻':w<0?'↺':''):'sin conectar';
     ctx.font='600 12px Barlow, sans-serif';const tw=Math.max(ctx.measureText(l1).width,ctx.measureText(l2).width)+14;
     ctx.fillStyle=g.id===motorId?mot:g.id===outId?out:'rgba(22,24,27,.82)';
-    ctx.beginPath();ctx.roundRect(sx-tw/2,sy-18,tw,36,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(l1,sx,sy-8);ctx.font='500 12px Barlow, sans-serif';ctx.fillText(l2,sx,sy+8)})}
+    ctx.beginPath();ctx.roundRect(sx-tw/2,sy-18,tw,36,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(l1,sx,sy-8);ctx.font='500 12px Barlow, sans-serif';ctx.fillText(l2,sx,sy+8)});
+  // etiquetas libres del usuario, pegadas al plano
+  ctx.setTransform(dpr*view.s,0,0,dpr*view.s,dpr*view.x,dpr*view.y);const card=css('--card'),mute=css('--mute');
+  for(const l of labels){if(editing&&editing.l===l)continue;const b=labelBox(l),on=l.id===selL;
+    ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,6);ctx.fillStyle=card;ctx.fill();ctx.lineWidth=(on?2.5:1.2)/view.s;ctx.strokeStyle=on?ink:mute;ctx.stroke();
+    ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(l.text,l.x,l.y+1)}
+  placeEditor()}
 
 /* ---------- panel ---------- */
 function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
@@ -413,6 +444,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
     const mOK=!pl&&newKind==='gear';$('bMesh').disabled=!mOK;$('bMesh').title=mOK?'':'Solo un engranaje puede engranar con otro engranaje'}
   $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
     return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${isP(g)?'Ø '+g.d+' mm':'Z '+g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor':g.id===outId?'Salida':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:'Engrana con '+g.parent}${chains.some(c=>c.m.includes(g.id)&&c.type!=='belt')?' · cadena':''}${chains.some(c=>c.m.includes(g.id)&&c.type==='belt')?' · correa':''}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
+  const lb=selL!=null&&labById(selL);$('labCard').hidden=!lb;if(lb&&document.activeElement!==$('labTxt'))$('labTxt').value=lb.text;
   dirtyUI=false}
 
 /* ---------- interacción ---------- */
@@ -420,12 +452,17 @@ function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.lef
 function hit(w){const list=[...gears].sort((a,b)=>L.get(b.id)-L.get(a.id)||R(a)-R(b));
   return list.find(g=>{const p=P.get(g.id);return Math.hypot(w.x-p.x,w.y-p.y)<R(g)+M})}
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=toWorld(e);
+  if(labelMode){drag={newLabel:hitLabel(w)||{id:labels.reduce((m,l)=>Math.max(m,l.id),0)+1,x:w.x,y:w.y,text:''}};return}
   if(drawMode){stroke=[w];drag={draw:true};return}
+  const lb=hitLabel(w);
+  if(lb){selL=lb.id;sel=null;dirtyUI=true;drag={lab:lb,ox:w.x-lb.x,oy:w.y-lb.y,moved:false};cv.classList.add('dragging');return}
   const g=hit(w);
-  if(g){sel=g.id;dirtyUI=true;const p=P.get(g.id);drag={g,ox:w.x-p.x,oy:w.y-p.y,moved:false,snap:false};cv.classList.add('dragging')}
+  if(g){sel=g.id;selL=null;dirtyUI=true;const p=P.get(g.id);drag={g,ox:w.x-p.x,oy:w.y-p.y,moved:false,snap:false};cv.classList.add('dragging')}
   else drag={pan:true,sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y}});
 cv.addEventListener('pointermove',e=>{if(!drag)return;
   if(drag.draw){const w=toWorld(e),l=stroke[stroke.length-1];if(Math.hypot(w.x-l.x,w.y-l.y)>1.5/view.s)stroke.push(w);return}
+  if(drag.newLabel)return;
+  if(drag.lab){const w=toWorld(e);if(!drag.moved){drag.moved=true;snapshot()}drag.lab.x=w.x-drag.ox;drag.lab.y=w.y-drag.oy;dirtySave=true;return}
   if(drag.pan){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
   const w=toWorld(e),g=drag.g;if(!drag.moved){drag.moved=true;snapshot()}
   if(g.parent!=null){const pa=byId(g.parent),q=P.get(pa.id),vx=w.x-q.x,vy=w.y-q.y,d=Math.hypot(vx,vy);
@@ -437,22 +474,31 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;
     if(d<16/view.s){drag.cand={h,rel:'axle'};preview={x:q.x,y:q.y,r:R(g)};break}
     if(!isP(g)&&!isP(h)&&Math.abs(d-(R(h)+R(g)))<24/view.s){const th=Math.atan2(g.y-q.y,g.x-q.x),dd=R(h)+R(g);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}}
   solve()});
-const endDrag=()=>{if(drag&&drag.draw){const pts=stroke;stroke=[];drag=null;finishStroke(pts);return}
+const endDrag=()=>{if(drag&&drag.newLabel){const l=drag.newLabel,isNew=!labels.includes(l);drag=null;setLabelMode(false);if(!isNew){selL=l.id;sel=null}setTimeout(()=>editLabel(l,isNew),0);return}
+  if(drag&&drag.lab){drag=null;cv.classList.remove('dragging');return}
+  if(drag&&drag.draw){const pts=stroke;stroke=[];drag=null;finishStroke(pts);return}
   if(drag&&drag.g&&drag.cand){const g=drag.g,c=drag.cand;g.parent=c.h.id;g.rel=c.rel;if(c.th!=null)g.th=c.th}
   if(drag&&drag.g&&drag.moved)changed();drag=null;preview=null;cv.classList.remove('dragging')};
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('dblclick',e=>{if(drawMode||labelMode)return;const l=hitLabel(toWorld(e));if(l)editLabel(l,false)});
+{const ed=$('labEd');ed.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.blur()}else if(e.key==='Escape'){e.preventDefault();closeEditor(false)}});
+  ed.addEventListener('input',()=>{ed.size=Math.max(10,ed.value.length+2)});ed.addEventListener('blur',()=>closeEditor(true))}
 function zoomAt(f,sx,sy){const ns=Math.min(4,Math.max(0.15,view.s*f));view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns}
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 $('zoomIn').onclick=()=>zoomAt(1.25,cw/2,ch/2);$('zoomOut').onclick=()=>zoomAt(0.8,cw/2,ch/2);
-function fit(){layout();if(!gears.length){view={x:cw/2,y:ch/2,s:1};return}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+function fit(){layout();if(!gears.length&&!labels.length){view={x:cw/2,y:ch/2,s:1};return}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const g of gears){const p=P.get(g.id),r=R(g)+M;x0=Math.min(x0,p.x-r);y0=Math.min(y0,p.y-r);x1=Math.max(x1,p.x+r);y1=Math.max(y1,p.y+r)}
+  for(const l of labels){const b=labelBox(l);x0=Math.min(x0,b.x);y0=Math.min(y0,b.y);x1=Math.max(x1,b.x+b.w);y1=Math.max(y1,b.y+b.h)}
   const s=Math.min(2.5,Math.max(0.15,Math.min((cw-60)/(x1-x0),(ch-110)/(y1-y0))));view.s=s;view.x=cw/2-(x0+x1)/2*s;view.y=(ch-40)/2-(y0+y1)/2*s}
 $('fit').onclick=fit;
 $('drawBtn').onclick=()=>setDraw(!drawMode);
+$('labBtn').onclick=()=>setLabelMode(!labelMode);
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();if(undoStack.length)restore(undoStack.pop())}
   else if(e.key==='d'||e.key==='D')setDraw(!drawMode);
-  else if(e.key==='Escape'&&drawMode)setDraw(false);
+  else if(e.key==='t'||e.key==='T')setLabelMode(!labelMode);
+  else if(e.key==='Escape'&&(drawMode||labelMode)){setDraw(false);setLabelMode(false)}
+  else if((e.key==='Delete'||e.key==='Backspace')&&selL!=null){removeLabel(labById(selL))}
   else if((e.key==='Delete'||e.key==='Backspace')&&sel!=null){removeGear(byId(sel))}});
 
 const setRpm=v=>{v=Math.max(1,Math.min(10000,Math.round(+v||1)));rpm=v;changed()};
@@ -479,21 +525,25 @@ $('bDel').onclick=()=>{const g=byId(sel);if(g)removeGear(g)};
 $('bAdd').onclick=()=>{snapshot();const g=addGear({...newSpec(),x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});sel=g.id;if(motorId==null)motorId=g.id;changed()};
 $('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
 $('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
-$('clear').onclick=()=>{snapshot();chains=[];gears=[];motorId=outId=sel=null;changed()};
-$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;dirtyUI=true}});
+$('clear').onclick=()=>{snapshot();chains=[];gears=[];labels=[];selL=null;motorId=outId=sel=null;changed()};
+$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;selL=null;dirtyUI=true}});
+$('labTxt').onfocus=()=>snapshot();
+$('labTxt').oninput=e=>{const l=labById(selL);if(l){l.text=e.target.value;dirtySave=true}};
+$('labTxt').onchange=e=>{const l=labById(selL);if(!l)return;const v=e.target.value.trim();if(!v){labels=labels.filter(x=>x!==l);selL=null}else l.text=v;changed()};
+$('labDel').onclick=()=>removeLabel(labById(selL));
 
 /* ---------- arranque ---------- */
 const st=document.getElementById('stage');
 const ro=new ResizeObserver(()=>{const r=st.getBoundingClientRect();const first=!cw;cw=r.width;ch=r.height;dpr=window.devicePixelRatio||1;cv.width=cw*dpr;cv.height=ch*dpr;if(first)fit()});
 ro.observe(st);
 let saved=null;try{saved=localStorage.getItem('engranajes-v1')}catch(e){}
-if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
+if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];labels=o.labels||[];if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
 if(!saved){example('compound');undoStack=[]}
 let last=performance.now(),saveT=0;
 function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
   if(playing&&!locked&&motorId!=null&&byId(motorId))A+=dir*rpm*TAU/60*sim*dt;
   angles();if(cw)draw();if(dirtyUI)ui();
-  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,chains,nid,motorId,outId,rpm,dir,ci,sim}))}catch(e){}}
+  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,chains,labels,nid,motorId,outId,rpm,dir,ci,sim}))}catch(e){}}
   requestAnimationFrame(frame)}
 solve();requestAnimationFrame(frame);
 }
