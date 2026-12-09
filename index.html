@@ -389,7 +389,8 @@ function drawChain(c){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;
       ctx.lineWidth=1.9*M;ctx.strokeStyle='#2f2b27';ctx.stroke();ctx.lineWidth=0.9*M;ctx.strokeStyle='#4a443d';ctx.stroke();
       ctx.setLineDash([per*0.28,per*0.72]);ctx.lineDashOffset=-(((s0%len)+len)%len);ctx.lineWidth=1.5*M;ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineCap='butt';ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
       // la correa va metida en la garganta: el borde frontal de cada polea tapa su parte interior
-      for(const id of geo.eng){const g=byId(id);if(!g||!isP(g))continue;const p=P.get(id),r=R(g),ro=r+0.35*M,ri=r-1.2*M,a=ANG.has(id)?ANG.get(id):(g.rest||0);
+      const top=Math.max(...geo.eng.map(i=>L.get(i)));// solo las poleas del plano de la correa; las de planos inferiores quedan debajo
+      for(const id of geo.eng){const g=byId(id);if(!g||!isP(g)||L.get(id)!==top)continue;const p=P.get(id),r=R(g),ro=r+0.35*M,ri=r-1.2*M,a=ANG.has(id)?ANG.get(id):(g.rest||0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);const fl=new Path2D();fl.arc(0,0,ro,0,TAU);fl.moveTo(ri,0);fl.arc(0,0,ri,0,TAU,true);
         ctx.fillStyle=bad.has(id)?'#d7262e':g.color;ctx.fill(fl,'evenodd');
         const gr=ctx.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');ctx.fillStyle=gr;ctx.fill(fl,'evenodd');
