@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tren de engranajes</title>
-<meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden, dibujan a mano y conectan engranajes con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
+<meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden, dibujan a mano y conectan engranajes, también con cadenas, con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -89,7 +89,7 @@ select{width:100%}
       <div class="big" id="outV">—</div>
       <dl class="facts">
         <dt>Sentido</dt><dd class="wrap" id="outDir">—</dd>
-        <dt>Relación i (entrada : salida)</dt><dd id="ratio">—</dd>
+        <dt>Relación i (entrada : salida)</dt><dd class="wrap" id="ratio">—</dd>
         <dt>Par de salida (ideal)</dt><dd id="torque">—</dd>
       </dl>
       <div class="chain" id="chain"></div>
@@ -117,6 +117,7 @@ select{width:100%}
           <button class="btn" id="bAxle">+ En el mismo eje</button>
           <button class="btn" id="bDetach">Desconectar</button>
           <button class="btn" id="bDel">Eliminar</button>
+          <button class="btn" id="bChain" style="grid-column:1/-1;display:none">Quitar su cadena</button>
         </div>
       </div>
       <div class="row"><label for="newZ">Dientes de la rueda nueva</label>
@@ -131,6 +132,7 @@ select{width:100%}
         <option value="compound">Tren compuesto (i = 9)</option>
         <option value="idler">Con rueda loca (mismo sentido)</option>
         <option value="mult">Multiplicadora (×12)</option>
+        <option value="bike">Cadena de bicicleta 44 → 16</option>
         <option value="lock">Triángulo bloqueado</option>
       </select></div>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
@@ -160,7 +162,7 @@ tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
 {
 const M=4,TAU=Math.PI*2,COLORS=['#c9a13b','#8d99a6','#c4703f','#4f6d8f','#a7834f','#6f747c'];
 const $=id=>document.getElementById(id);
-let gears=[],nid=1,motorId=null,outId=null,rpm=120,dir=1,sim=0.2,playing=true,sel=null,ci=0;
+let chains=[],gears=[],nid=1,motorId=null,outId=null,rpm=120,dir=1,sim=0.2,playing=true,sel=null,ci=0;
 let view={x:0,y:0,s:1},A=0,dirtyUI=true,dirtySave=false,undoStack=[];
 const byId=id=>gears.find(g=>g.id===id);
 const R=g=>M*g.z/2;
@@ -176,9 +178,20 @@ function layout(){P.clear();L.clear();
     P.set(g.id,p);L.set(g.id,l);return p};
   gears.forEach(g=>f(g,0))}
 let W=new Map(),ANG=new Map(),BP=new Map(),locked=false,bad=new Set(),order=[];
+const CG=new Map(),PITCH=Math.PI*M;
+function hull(pts){pts.sort((a,b)=>a.x-b.x||a.y-b.y);const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),lo=[],up=[];
+  for(const p of pts){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(let i=pts.length-1;i>=0;i--){const p=pts[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  lo.pop();up.pop();return lo.concat(up)}
+function chainGeo(c){const mem=c.m.map(byId).filter(Boolean),pts=[];
+  for(const g of mem){const p=P.get(g.id),r=R(g);for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:g.id})}}
+  const h=hull(pts);const eng=[...new Set(h.map(p=>p.id))];let area=0,len=0;const cum=[0];
+  for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];area+=a.x*b.y-b.x*a.y;len+=Math.hypot(b.x-a.x,b.y-a.y);cum.push(len)}
+  return{h,eng,sign:area>0?1:-1,len,cum}}
 function solve(){layout();bad.clear();const adj=new Map(gears.map(g=>[g.id,[]]));
   const link=(a,b,rel)=>{adj.get(a).push([b,rel]);adj.get(b).push([a,rel])};
   for(const g of gears)if(g.parent!=null&&byId(g.parent))link(g.parent,g.id,g.rel);
+  CG.clear();for(const c of chains){const geo=chainGeo(c);CG.set(c.id,geo);for(let i=1;i<geo.eng.length;i++)link(geo.eng[0],geo.eng[i],'chain')}
   for(let i=0;i<gears.length;i++)for(let j=i+1;j<gears.length;j++){const a=gears[i],b=gears[j];
     if(L.get(a.id)!==L.get(b.id))continue;const pa=P.get(a.id),pb=P.get(b.id),d=Math.hypot(pa.x-pb.x,pa.y-pb.y),s=R(a)+R(b);
     const tree=(a.parent===b.id||b.parent===a.id);
@@ -188,18 +201,19 @@ function solve(){layout();bad.clear();const adj=new Map(gears.map(g=>[g.id,[]]))
   W.clear();ANG.clear();BP.clear();locked=false;order=[];
   const m=motorId!=null&&byId(motorId);
   if(m){W.set(m.id,dir*rpm);order.push(m.id);const q=[m.id];
-    while(q.length){const u=q.shift(),zu=byId(u).z;for(const[v,rel]of adj.get(u)){const zv=byId(v).z;const nv=rel==='mesh'?-W.get(u)*zu/zv:W.get(u);
+    while(q.length){const u=q.shift(),zu=byId(u).z;for(const[v,rel]of adj.get(u)){const zv=byId(v).z;const nv=rel==='mesh'?-W.get(u)*zu/zv:rel==='chain'?W.get(u)*zu/zv:W.get(u);
       if(!W.has(v)){W.set(v,nv);BP.set(v,{u,rel});order.push(v);q.push(v)}else if(Math.abs(W.get(v)-nv)>1e-6*Math.max(1,Math.abs(nv)))locked=true}}}
   dirtyUI=true}
 function angles(){if(!order.length)return;ANG.set(order[0],A);
   for(let k=1;k<order.length;k++){const v=order[k],{u,rel}=BP.get(v);
     if(rel==='axle'){ANG.set(v,ANG.get(u));continue}
+    if(rel==='chain'){ANG.set(v,ANG.get(u)*byId(u).z/byId(v).z);continue}
     const zu=byId(u).z,zv=byId(v).z,pu=P.get(u),pv=P.get(v),th=Math.atan2(pv.y-pu.y,pv.x-pu.x);
     ANG.set(v,th+Math.PI-Math.PI/zv-(zu/zv)*(ANG.get(u)-th))}}
 const speed=id=>locked||!W.has(id)?0:W.get(id);
 
-function snapshot(){undoStack.push(JSON.stringify({gears,nid,motorId,outId,rpm,dir,ci}));if(undoStack.length>60)undoStack.shift()}
-function restore(s){const o=JSON.parse(s);({gears,nid,motorId,outId,rpm,dir,ci}=o);if(sel!=null&&!byId(sel))sel=null;changed()}
+function snapshot(){undoStack.push(JSON.stringify({gears,chains,nid,motorId,outId,rpm,dir,ci}));if(undoStack.length>60)undoStack.shift()}
+function restore(s){const o=JSON.parse(s);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];if(sel!=null&&!byId(sel))sel=null;changed()}
 function changed(){solve();dirtySave=true}
 function addGear(o){const g=Object.assign({id:nid++,z:30,parent:null,rel:null,th:0,x:0,y:0,l0:0,color:COLORS[ci++%COLORS.length]},o);gears.push(g);return g}
 function descendants(id){const s=new Set([id]);let grow=true;while(grow){grow=false;for(const g of gears)if(g.parent!=null&&s.has(g.parent)&&!s.has(g.id)){s.add(g.id);grow=true}}return s}
@@ -210,17 +224,18 @@ function addMeshed(to,z){snapshot();const g=addGear({z,parent:to.id,rel:'mesh'})
   for(let k=0;k<48;k++){g.th=k*TAU/48;const c=clearance(g);if(c>=4){bt=g.th;best=c;break}if(c>best){best=c;bt=g.th}}
   g.th=bt;sel=g.id;changed()}
 function addAxle(to,z){snapshot();const g=addGear({z,parent:to.id,rel:'axle'});sel=g.id;changed()}
-function removeGear(g){snapshot();layout();for(const c of gears)if(c.parent===g.id)detach(c);gears=gears.filter(x=>x!==g);
+function removeGear(g){snapshot();layout();for(const c of gears)if(c.parent===g.id)detach(c);gears=gears.filter(x=>x!==g);chains=chains.map(c=>({...c,m:c.m.filter(i=>i!==g.id)})).filter(c=>c.m.length>=2);
   if(motorId===g.id)motorId=null;if(outId===g.id)outId=null;if(sel===g.id)sel=null;changed()}
 
 /* ---------- ejemplos ---------- */
-function example(k){snapshot();gears=[];nid=1;ci=0;motorId=outId=null;sel=null;
+function example(k){snapshot();chains=[];gears=[];nid=1;ci=0;motorId=outId=null;sel=null;
   if(k==='simple'){const a=addGear({z:20,x:-120,y:0});const b=addGear({z:60,parent:a.id,rel:'mesh',th:0});motorId=a.id;outId=b.id}
   if(k==='compound'){const a=addGear({z:15,x:-160,y:60});const b=addGear({z:45,parent:a.id,rel:'mesh',th:-0.35});
     const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:0.6});motorId=a.id;outId=d.id}
   if(k==='idler'){const a=addGear({z:24,x:-150,y:0});const b=addGear({z:12,parent:a.id,rel:'mesh',th:0});const c=addGear({z:48,parent:b.id,rel:'mesh',th:0});motorId=a.id;outId=c.id}
   if(k==='mult'){const a=addGear({z:60,x:-170,y:40});const b=addGear({z:20,parent:a.id,rel:'mesh',th:-0.4});
     const c=addGear({z:60,parent:b.id,rel:'axle'});const d=addGear({z:15,parent:c.id,rel:'mesh',th:0.9});motorId=a.id;outId=d.id}
+  if(k==='bike'){const a=addGear({z:44,x:-170,y:0});const b=addGear({z:16,x:170,y:-20});chains.push({id:1,m:[a.id,b.id]});motorId=a.id;outId=b.id;rpm=60}
   if(k==='lock'){const a=addGear({z:24,x:-60,y:40});addGear({z:24,parent:a.id,rel:'mesh',th:0});const c=addGear({z:24,parent:a.id,rel:'mesh',th:-Math.PI/3});motorId=a.id;outId=c.id}
   changed();fit()}
 
@@ -239,7 +254,7 @@ const colCache=new Map();let colKey='';
 function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia('(prefers-color-scheme: dark)').matches;
   if(k!==colKey){colCache.clear();colKey=k}if(!colCache.has(v)){probe.style.color='var('+v+')';colCache.set(v,getComputedStyle(probe).color)}return colCache.get(v)}
 let drag=null,preview=null,drawMode=false,stroke=[];
-const HINT_MOVE=$('hint').textContent,HINT_DRAW='Dibuja la silueta de una rueda: un círculo (los dientes salen de su tamaño) o una rueda con sus dientes (se cuentan). Trázala junto a otra para engranarla, o sobre su centro para el mismo eje.';
+const HINT_MOVE=$('hint').textContent,HINT_DRAW='Dibuja la silueta de una rueda: un círculo (los dientes salen de su tamaño) o una rueda con sus dientes (se cuentan). Trázala junto a otra para engranarla, o sobre su centro para el mismo eje. Rodea dos o más ruedas para unirlas con una cadena.';
 function setDraw(on){drawMode=on;$('drawBtn').setAttribute('aria-pressed',on);st.classList.toggle('drawing',on);$('hint').textContent=on?HINT_DRAW:HINT_MOVE}
 let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
 function resample(pts,n){const d=[0];for(let i=1;i<pts.length;i++)d.push(d[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
@@ -259,7 +274,17 @@ function analyse(raw){if(raw.length<10)return{err:'El trazo es demasiado corto.'
   let teeth=0;if(amp/r>0.07){let up=sm[0]>med;for(let k=1;k<=360;k++){const v=sm[k%360];if(!up&&v>med+amp*0.2){up=true;teeth++}else if(up&&v<med-amp*0.2)up=false}}
   if(teeth>=6){const ro=(med+p90)/2;return{x:cx,y:cy,z:Math.min(200,teeth),counted:true,r:ro}}
   return{x:cx,y:cy,z:Math.max(6,Math.min(200,Math.round(2*r/M))),counted:false,r}}
-function finishStroke(raw){const a=analyse(raw);if(a.err){toast(a.err);return}
+function pip(pt,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];
+  if((a.y>pt.y)!==(b.y>pt.y)&&pt.x<(b.x-a.x)*(pt.y-a.y)/(b.y-a.y)+a.x)ins=!ins}return ins}
+function enclosedGears(raw){if(raw.length<10)return[];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of raw){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}
+  const gap=Math.hypot(raw[0].x-raw[raw.length-1].x,raw[0].y-raw[raw.length-1].y);if(gap>Math.max(40/view.s,0.3*Math.hypot(x1-x0,y1-y0)))return[];
+  layout();const groups=new Map();for(const g of gears){const p=P.get(g.id);if(!pip(p,raw))continue;const k=Math.round(p.x)+','+Math.round(p.y);(groups.get(k)||groups.set(k,[]).get(k)).push(g)}
+  const picks=[];for(const grp of groups.values()){const p=P.get(grp[0].id);let dm=Infinity;for(const q of raw)dm=Math.min(dm,Math.hypot(q.x-p.x,q.y-p.y));
+    picks.push(grp.reduce((b,g)=>Math.abs(dm-R(g))<Math.abs(dm-R(b))?g:b))}return picks}
+function finishStroke(raw){const enc=enclosedGears(raw);
+  if(enc.length>=2){snapshot();const id=chains.reduce((m,c)=>Math.max(m,c.id),0)+1;chains.push({id,m:enc.map(g=>g.id)});changed();
+    const eng=CG.get(id).eng;toast('Cadena creada uniendo las ruedas '+eng.join(', ')+(eng.length<enc.length?' (las que quedan dentro no tocan la cadena)':''));return}
+  const a=analyse(raw);if(a.err){toast(a.err);return}
   const nr=M*a.z/2;let best=null,be=Infinity;layout();
   for(const h of gears){const q=P.get(h.id),dd=Math.hypot(a.x-q.x,a.y-q.y);
     if(dd<Math.max(0.4*Math.min(a.r,R(h)),18/view.s)&&dd<be){best={h,rel:'axle'};be=dd}
@@ -288,6 +313,13 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,R(g)+M+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
+  for(const c of chains){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)continue;const{h,cum,len}=geo,n=Math.max(4,Math.round(len/PITCH)),pp=len/n;
+    const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;let off=((s0%pp)+pp)%pp;const pins=[];let j=0;
+    for(let k=0;k<n;k++){const t=off+k*pp;while(j<h.length-1&&cum[j+1]<t)j++;const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
+    ctx.lineCap='round';
+    for(let k=0;k<n;k++){const a=pins[k],b=pins[(k+1)%n];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
+      ctx.lineWidth=k%2?2.3*M:1.7*M;ctx.strokeStyle=k%2?'#41454c':'#9aa0a8';ctx.stroke()}
+    for(const q of pins){ctx.beginPath();ctx.arc(q.x,q.y,0.5*M,0,TAU);ctx.fillStyle='#2a2c30';ctx.fill();ctx.beginPath();ctx.arc(q.x-0.15*M,q.y-0.15*M,0.18*M,0,TAU);ctx.fillStyle='#c9ced4';ctx.fill()}}
   if(stroke.length>1){ctx.beginPath();ctx.moveTo(stroke[0].x,stroke[0].y);for(const p of stroke)ctx.lineTo(p.x,p.y);
     ctx.strokeStyle=out;ctx.lineWidth=3/view.s;ctx.lineJoin=ctx.lineCap='round';ctx.stroke()}
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
@@ -308,7 +340,7 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
 function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   $('rpmR').value=Math.min(rpm,3000);$('rpmN').value=rpm;$('cw').setAttribute('aria-pressed',dir>0);$('ccw').setAttribute('aria-pressed',dir<0);
   $('simV').textContent=Math.round(sim*100)+' %';$('simR').value=Math.round(Math.sqrt(sim)*100);$('play').textContent=playing?'Pausa':'Reanudar';
-  const warn=$('warn');const msgs=[];if(locked)msgs.push('Tren bloqueado: hay un bucle con un número impar de engranes y las ruedas no pueden girar.');
+  const warn=$('warn');const msgs=[];if(locked)msgs.push('Tren bloqueado: las ruedas reciben giros incompatibles (un bucle con un número impar de engranes, o una cadena entre ruedas que ya engranan entre sí).');
   if(bad.size)msgs.push('Hay ruedas que chocan (en rojo). Sepáralas o engránalas.');warn.style.display=msgs.length?'block':'none';warn.textContent=msgs.join(' ');
   const outV=$('outV'),fact=(id,t)=>$(id).textContent=t;
   if(!m){outV.textContent='—';fact('outDir','Elige un engranaje motor');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
@@ -318,13 +350,14 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   else{const w=W.get(o.id),i=Math.abs(W.get(m.id)/w);outV.innerHTML=fmtRpm(w)+' <small>rpm</small>';
     fact('outDir',(w>0?'↻ horario':'↺ antihorario')+(Math.sign(w)===Math.sign(W.get(m.id))?', como el motor':', contrario al motor'));
     fact('ratio',i>=1?nf(i,2)+' : 1 (reduce)':'1 : '+nf(1/i,2)+' (multiplica)');fact('torque','× '+nf(i,2));
-    const steps=[];let v=o.id;while(BP.has(v)){const{u,rel}=BP.get(v);if(rel==='mesh')steps.unshift('('+byId(v).z+'/'+byId(u).z+')');v=u}
-    $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Las ruedas locas no cambian la relación, solo el sentido.':'La salida es la propia rueda motora.'}
+    const steps=[];let v=o.id;while(BP.has(v)){const{u,rel}=BP.get(v);if(rel==='mesh')steps.unshift('('+byId(v).z+'/'+byId(u).z+')');if(rel==='chain')steps.unshift('('+byId(v).z+'/'+byId(u).z+', cadena)');v=u}
+    $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Las ruedas locas no cambian la relación; con cadena, las ruedas giran en el mismo sentido.':'La salida es la propia rueda motora.'}
   const g=sel!=null&&byId(sel);$('selEmpty').style.display=g?'none':'block';$('selBody').style.display=g?'block':'none';
   $('selName').textContent=g?'Rueda '+g.id+(g.id===motorId?' · motor':g.id===outId?' · salida':''):'Rueda seleccionada';
+  $('bChain').style.display=g&&chains.some(c=>c.m.includes(g.id))?'block':'none';
   if(g){$('zR').value=Math.min(g.z,120);$('zN').value=g.z;$('bDetach').disabled=g.parent==null}
   $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
-    return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor':g.id===outId?'Salida':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:'Engrana con '+g.parent}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
+    return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor':g.id===outId?'Salida':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:'Engrana con '+g.parent}${chains.some(c=>c.m.includes(g.id))?' · cadena':''}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
   dirtyUI=false}
 
 /* ---------- interacción ---------- */
@@ -380,11 +413,12 @@ $('bMotor').onclick=()=>{snapshot();motorId=sel;if(outId===sel)outId=null;change
 $('bOut').onclick=()=>{snapshot();outId=sel;if(motorId===sel)motorId=null;changed()};
 $('bMesh').onclick=()=>addMeshed(byId(sel),newZ());$('bAxle').onclick=()=>addAxle(byId(sel),newZ());
 $('bDetach').onclick=()=>{const g=byId(sel);if(g&&g.parent!=null){snapshot();detach(g);g.x+=R(g)*0.6;g.y+=R(g)*0.6;changed()}};
+$('bChain').onclick=()=>{snapshot();chains=chains.filter(c=>!c.m.includes(sel));changed()};
 $('bDel').onclick=()=>{const g=byId(sel);if(g)removeGear(g)};
 $('bAdd').onclick=()=>{snapshot();const g=addGear({z:newZ(),x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});sel=g.id;if(motorId==null)motorId=g.id;changed()};
 $('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
 $('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
-$('clear').onclick=()=>{snapshot();gears=[];motorId=outId=sel=null;changed()};
+$('clear').onclick=()=>{snapshot();chains=[];gears=[];motorId=outId=sel=null;changed()};
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;dirtyUI=true}});
 
 /* ---------- arranque ---------- */
@@ -392,13 +426,13 @@ const st=document.getElementById('stage');
 const ro=new ResizeObserver(()=>{const r=st.getBoundingClientRect();const first=!cw;cw=r.width;ch=r.height;dpr=window.devicePixelRatio||1;cv.width=cw*dpr;cv.height=ch*dpr;if(first)fit()});
 ro.observe(st);
 let saved=null;try{saved=localStorage.getItem('engranajes-v1')}catch(e){}
-if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
+if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
 if(!saved){example('compound');undoStack=[]}
 let last=performance.now(),saveT=0;
 function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
   if(playing&&!locked&&motorId!=null&&byId(motorId))A+=dir*rpm*TAU/60*sim*dt;
   angles();if(cw)draw();if(dirtyUI)ui();
-  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,nid,motorId,outId,rpm,dir,ci,sim}))}catch(e){}}
+  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,chains,nid,motorId,outId,rpm,dir,ci,sim}))}catch(e){}}
   requestAnimationFrame(frame)}
 solve();requestAnimationFrame(frame);
 }
