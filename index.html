@@ -157,7 +157,7 @@ select{width:100%}
         <option value="xbelt">Poleas con correa cruzada</option>
         <option value="mixed">Correa + engranajes (i = 9)</option>
         <option value="friction">Ruedas de fricción 160 → 80 → 120</option>
-        <option value="fricgear">Rueda de fricción + engranajes</option>
+        <option value="fricgear">Fricción + engranajes en el mismo eje</option>
         <option value="lock">Triángulo bloqueado</option>
       </select></div>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
@@ -199,7 +199,7 @@ const isF=g=>g.kind==='friction';// rueda de fricción: lisa, con banda de goma
 const isD=g=>g.kind!=='gear';// ruedas definidas por su diámetro (polea, fricción)
 const R=g=>isD(g)?g.d/2:M*g.z/2;
 const OR=g=>isF(g)?g.d/2:isP(g)?g.d/2+0.8*M:M*g.z/2+M;// radio exterior (por donde toca una rueda de fricción)
-const canTouch=(a,b)=>(a.kind==='gear'&&b.kind==='gear')||isF(a)||isF(b);
+const canTouch=(a,b)=>(a.kind==='gear'&&b.kind==='gear')||(isF(a)&&isF(b));// las de fricción solo tocan otras de fricción
 const touchDist=(a,b)=>a.kind==='gear'&&b.kind==='gear'?R(a)+R(b):OR(a)+OR(b);
 const contactRel=(a,b)=>a.kind==='gear'&&b.kind==='gear'?'mesh':'fric';
 const size=g=>isD(g)?g.d:g.z;
@@ -305,8 +305,8 @@ function example(k){snapshot();chains=[];gears=[];labels=[];selL=null;nid=1;ci=0
     const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:-0.25});motorId=a.id;outId=d.id;rpm=900}
   if(k==='friction'){const a=addGear({kind:'friction',d:160,x:-150,y:0,color:FCOL[0]});const b=addGear({kind:'friction',d:80,parent:a.id,rel:'mesh',th:0,color:FCOL[1]});
     const c=addGear({kind:'friction',d:120,parent:b.id,rel:'mesh',th:-0.7,color:FCOL[2]});motorId=a.id;outId=c.id;rpm=60}
-  if(k==='fricgear'){const a=addGear({kind:'friction',d:100,x:-140,y:0,color:FCOL[0]});const b=addGear({z:48,parent:a.id,rel:'mesh',th:0});
-    const c=addGear({z:16,parent:b.id,rel:'mesh',th:0.5});motorId=a.id;outId=c.id;rpm=60}
+  if(k==='fricgear'){const a=addGear({kind:'friction',d:60,x:-140,y:0,color:FCOL[0]});const b=addGear({kind:'friction',d:180,parent:a.id,rel:'mesh',th:0,color:FCOL[2]});
+    const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:-0.5});motorId=a.id;outId=d.id;rpm=270}
   if(k==='lock'){const a=addGear({z:24,x:-60,y:40});addGear({z:24,parent:a.id,rel:'mesh',th:0});const c=addGear({z:24,parent:a.id,rel:'mesh',th:-Math.PI/3});motorId=a.id;outId=c.id}
   changed();fit()}
 
@@ -331,7 +331,7 @@ function pulleyPath(d){if(ppaths.has(d))return ppaths.get(d);const r=d/2,ro=r+0.
 const fpaths=new Map();
 function frictionPath(d){if(fpaths.has(d))return fpaths.get(d);const r=d/2-1.5*M,pa=new Path2D();pa.arc(0,0,r,0,TAU);
   const hub=Math.max(3,Math.min(r*0.2,14));pa.moveTo(hub,0);pa.arc(0,0,hub,0,TAU);
-  if(d>=70){const n=d>=160?6:d>=110?5:4,rc=(r*0.78+hub*1.6)/2,hr=Math.max(3,(r*0.78-hub*1.6)/2*0.8);
+  {const n=d>=160?6:d>=110?5:d>=70?4:3,rc=(r*0.78+hub*1.6)/2,hr=Math.min(Math.max(1.5,(r*0.78-hub*1.6)/2*0.8),rc*Math.sin(Math.PI/n)*0.75);
     for(let i=0;i<n;i++){const a=i*TAU/n,x=rc*Math.cos(a),y=rc*Math.sin(a);pa.moveTo(x+hr,y);pa.arc(x,y,hr,0,TAU)}}
   const o={pa,hub};fpaths.set(d,o);return o}
 function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia('(prefers-color-scheme: dark)').matches;
@@ -413,8 +413,10 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.fillStyle=gr;ctx.fill(pa,'evenodd');
     ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=1/view.s;ctx.stroke(pa);
     if(isF(g)){const r=R(g);ctx.beginPath();ctx.arc(0,0,r-0.75*M,0,TAU);ctx.strokeStyle='#26282b';ctx.lineWidth=1.5*M;ctx.stroke();
-      const n=Math.max(10,Math.round(r/5));ctx.beginPath();for(let k=0;k<n;k++){const t=k*TAU/n;ctx.moveTo((r-1.25*M)*Math.cos(t),(r-1.25*M)*Math.sin(t));ctx.lineTo((r-0.3*M)*Math.cos(t),(r-0.3*M)*Math.sin(t))}
-      ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=1.2/view.s;ctx.stroke();
+      const n=Math.max(6,Math.min(24,Math.round(r/6)));ctx.beginPath();for(let k=0;k<n;k++){const t=k*TAU/n;ctx.moveTo((r-1.35*M)*Math.cos(t),(r-1.35*M)*Math.sin(t));ctx.lineTo((r-0.15*M)*Math.cos(t),(r-0.15*M)*Math.sin(t))}
+      ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=Math.max(0.45*M,1.5/view.s);ctx.lineCap='butt';ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,r-0.75*M,-0.18,0.18);ctx.strokeStyle=css('--motor');ctx.lineWidth=1.5*M;ctx.stroke();// marca roja en la goma
+      ctx.beginPath();ctx.moveTo(hub,0);ctx.lineTo(r-1.5*M,0);ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=Math.max(0.5*M,1.5/view.s);ctx.stroke();
       ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=1/view.s;ctx.stroke()}
     else if(isP(g)){ctx.beginPath();ctx.arc(0,0,R(g),0,TAU);ctx.strokeStyle='rgba(0,0,0,.32)';ctx.lineWidth=1.3*M;ctx.stroke();
       ctx.beginPath();ctx.arc(0,0,Math.max(4,R(g)-1.6*M),0,TAU);ctx.strokeStyle='rgba(0,0,0,.18)';ctx.lineWidth=1/view.s;ctx.stroke()}
@@ -461,7 +463,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
     fact('outDir',(w>0?'↻ horario':'↺ antihorario')+(Math.sign(w)===Math.sign(W.get(m.id))?', como el motor':', contrario al motor'));
     fact('ratio',i>=1?nf(i,2)+' : 1 (reduce)':'1 : '+nf(1/i,2)+' (multiplica)');fact('torque','× '+nf(i,2));
     const steps=[],NM={mesh:'',fric:', fricción',chain:', cadena',belt:', correa',xbelt:', correa cruzada'},ds=g=>'Ø'+nf(2*OR(g),0);let v=o.id;while(BP.has(v)){const{u,rel}=BP.get(v);if(rel==='fric')steps.unshift('('+ds(byId(v))+'/'+ds(byId(u))+NM[rel]+')');else if(rel!=='axle')steps.unshift('('+size(byId(v))+'/'+size(byId(u))+NM[rel]+')');v=u}
-    $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Engranajes: dientes; poleas y fricción: diámetros (de un engranaje tocado por una rueda de fricción cuenta su diámetro exterior). Cadena y correa abierta conservan el sentido; engrane, fricción y correa cruzada lo invierten.':'La salida es la propia rueda motora.'}
+    $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Engranajes: dientes; poleas y fricción: diámetros. Cadena y correa abierta conservan el sentido; engrane, fricción y correa cruzada lo invierten.':'La salida es la propia rueda motora.'}
   const g=sel!=null&&byId(sel);$('selEmpty').style.display=g?'none':'block';$('selBody').style.display=g?'block':'none';
   $('selName').textContent=g?KIND_NAME[g.kind]+' '+g.id+(g.id===motorId?' · motor':g.id===outId?' · salida':''):'Rueda seleccionada';
   const myc=g?chains.filter(c=>c.m.includes(g.id)):[];$('bChain').style.display=myc.length?'block':'none';
@@ -471,7 +473,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
     Object.assign($('zR'),pl?{min:20,max:400,step:5}:{min:6,max:120,step:1});Object.assign($('zN'),pl?{min:10,max:600,step:5}:{min:6,max:200,step:1});
     $('zR').value=size(g);$('zN').value=size(g);$('bDetach').disabled=g.parent==null;
     const mOK=canTouch(g,{kind:newKind}),fr=contactRel(g,{kind:newKind})==='fric';$('bMesh').disabled=!mOK;$('bMesh').textContent=fr?'+ En contacto':'+ Engranar nueva';
-    $('bMesh').title=mOK?'':'Una polea solo se conecta por correa; un engranaje engrana con engranajes o toca ruedas de fricción'}
+    $('bMesh').title=mOK?'':'Un engranaje solo engrana con engranajes, una rueda de fricción solo toca otras de fricción y una polea se une por correa'}
   $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
     return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${isD(g)?'Ø '+g.d+' mm':'Z '+g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor':g.id===outId?'Salida':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:(byId(g.parent)&&contactRel(byId(g.parent),g)==='fric'?'Fricción con ':'Engrana con ')+g.parent}${isF(g)?' · fricción':''}${chains.some(c=>c.m.includes(g.id)&&c.type!=='belt')?' · cadena':''}${chains.some(c=>c.m.includes(g.id)&&c.type==='belt')?' · correa':''}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
   const lb=selL!=null&&labById(selL);$('labCard').hidden=!lb;if(lb&&document.activeElement!==$('labTxt'))$('labTxt').value=lb.text;
