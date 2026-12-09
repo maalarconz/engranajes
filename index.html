@@ -313,9 +313,9 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,R(g)+M+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
-  for(const c of chains){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)continue;const{h,cum,len}=geo,n=Math.max(4,Math.round(len/PITCH)),pp=len/n;
-    const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;let off=((s0%pp)+pp)%pp;const pins=[];let j=0;
-    for(let k=0;k<n;k++){const t=off+k*pp;while(j<h.length-1&&cum[j+1]<t)j++;const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
+  for(const c of chains){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)continue;const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
+    const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;const off=((s0%len)+len)%len;const pins=[];
+    for(let k=0;k<n;k++){const t=(off+k*pp)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
     ctx.lineCap='round';
     for(let k=0;k<n;k++){const a=pins[k],b=pins[(k+1)%n];ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);
       ctx.lineWidth=k%2?2.3*M:1.7*M;ctx.strokeStyle=k%2?'#41454c':'#9aa0a8';ctx.stroke()}
