@@ -78,7 +78,16 @@ select{width:100%}
 .empty{color:var(--mute);font-size:14px;margin:0}
 </style>
   <aside>
-  
+    <div class="card read">
+      <div class="lbl">Velocidad de salida</div>
+      <div class="big" id="outV">—</div>
+      <dl class="facts">
+        <dt>Sentido</dt><dd class="wrap" id="outDir">—</dd>
+        <dt>Relación i (entrada : salida)</dt><dd id="ratio">—</dd>
+        <dt>Par de salida (ideal)</dt><dd id="torque">—</dd>
+      </dl>
+      <div class="chain" id="chain"></div>
+    </div>
 
     <div class="card">
       <h2>Motor</h2>
