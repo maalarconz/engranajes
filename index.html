@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tren de engranajes</title>
+<title>Mecanismos</title>
 <meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden, dibujan a mano y conectan engranajes, poleas, cadenas y correas, con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -43,10 +43,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .stage.drawing canvas{cursor:crosshair}
 .warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 </style>
-<header>
-   
-<img src="ies.png"  width="100"> 
-</header>
+
 <main>
   <section class="stage" id="stage">
     <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
@@ -58,7 +55,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
+    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
   </section>
 
 <style>
