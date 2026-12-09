@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tren de engranajes</title>
+<meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden y conectan engranajes con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: taller de mecánica preciso y tranquilo; datos claros, nada de adorno.
+   IDEA: una hoja de plano técnico sobre la que se montan ruedas dentadas de latón y acero.
+   PICTURE: el propio lienzo con los engranajes girando, grande, arriba.
+   COLOUR and TYPE: papel de plano + grafito, latón como color de pieza, rojo señal para el motor, azul para la salida; Barlow / Barlow Condensed.
+   LAYOUT: título breve, lienzo a la izquierda y panel de control con la lectura grande a la derecha; apilado en móvil. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#16181b,#eceae4);--mute:light-dark(#5d6168,#9a9da3);--paper:light-dark(#f5f5f1,#181a1d);--grid:light-dark(#e2e2dc,#25282c);--line:light-dark(#d9d9d3,#2c2f34);--card:light-dark(#fafaf8,#1a1c1f);--motor:#d7262e;--out:light-dark(#1f5fd1,#5b8ff0);--brass:#c9a13b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:22px max(3vw,16px) 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;text-wrap:balance}
+header p{margin:0;color:var(--mute);font-size:15px;max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:6px max(3vw,16px) 28px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper);height:clamp(420px,70vh,760px);touch-action:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.stage canvas.dragging{cursor:grabbing}
+.tools{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.tools button,.btn{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;font-weight:600}
+.tools button:hover,.btn:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--out);outline-offset:2px}
+.hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--mute);pointer-events:none}
+.warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
+</style>
+<header>
+  <h1>Tren de engranajes</h1>
+  <p>Engrana ruedas dentadas, fija la velocidad del motor y mira girar el conjunto mientras se calcula la velocidad de salida.</p>
+</header>
+<main>
+  <section class="stage" id="stage">
+    <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
+    <div class="warn" id="warn"></div>
+    <div class="tools">
+      <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
+      <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
+      <button id="fit" title="Encuadrar todo">Encuadrar</button>
+    </div>
+    <div class="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</div>
+  </section>
+
+<style>
+aside{display:flex;flex-direction:column;gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:14px 16px}
+.card h2{font-size:20px;margin:0 0 8px;line-height:1.1}
+.read .lbl{font-size:14px;color:var(--mute)}
+.big{font-size:clamp(44px,6vw,64px);line-height:1;font-weight:700;color:var(--out);white-space:nowrap}
+.big small{font-size:22px;color:var(--ink);font-weight:600}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:10px;font-size:15px}
+.facts dt{color:var(--mute)}.facts dd{margin:0;font-weight:600;text-align:right;white-space:nowrap}.facts dd.wrap{white-space:normal}
+.chain{margin-top:8px;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.row label{font-size:14px;color:var(--mute);flex:1 1 100%}
+input[type=range]{flex:1;accent-color:var(--brass);height:44px}
+input[type=number],select{width:92px;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+select{width:100%}
+.seg{display:flex;flex:1}.seg button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn.motor{color:var(--motor)}.btn.out{color:var(--out)}
+.empty{color:var(--mute);font-size:14px;margin:0}
+</style>
+  <aside>
+    <div class="card read">
+      <div class="lbl">Velocidad de salida</div>
+      <div class="big" id="outV">—</div>
+      <dl class="facts">
+        <dt>Sentido</dt><dd class="wrap" id="outDir">—</dd>
+        <dt>Relación i (entrada : salida)</dt><dd id="ratio">—</dd>
+        <dt>Par de salida (ideal)</dt><dd id="torque">—</dd>
+      </dl>
+      <div class="chain" id="chain"></div>
+    </div>
+
+    <div class="card">
+      <h2>Motor</h2>
+      <div class="row"><label for="rpmR">Velocidad del engranaje motor (rpm)</label>
+        <input type="range" id="rpmR" min="1" max="3000" step="1"><input type="number" id="rpmN" min="1" max="10000" step="1"></div>
+      <div class="row"><div class="seg" role="group" aria-label="Sentido del motor"><button id="cw">↻ Horario</button><button id="ccw">↺ Antihorario</button></div></div>
+      <div class="row"><label for="simR">Velocidad de la animación: <b id="simV"></b></label>
+        <input type="range" id="simR" min="0" max="100" step="1"><button class="btn" id="play">Pausa</button></div>
+    </div>
+
+    <div class="card" id="selCard">
+      <h2 id="selName">Engranaje</h2>
+      <p class="empty" id="selEmpty">Toca un engranaje para editarlo.</p>
+      <div id="selBody">
+        <div class="row"><label for="zR">Número de dientes (Z)</label>
+          <input type="range" id="zR" min="6" max="120" step="1"><input type="number" id="zN" min="6" max="200" step="1"></div>
+        <div class="grid2">
+          <button class="btn motor" id="bMotor">Hacer motor</button>
+          <button class="btn out" id="bOut">Marcar salida</button>
+          <button class="btn" id="bMesh">+ Engranar nueva</button>
+          <button class="btn" id="bAxle">+ En el mismo eje</button>
+          <button class="btn" id="bDetach">Desconectar</button>
+          <button class="btn" id="bDel">Eliminar</button>
+        </div>
+      </div>
+      <div class="row"><label for="newZ">Dientes de la rueda nueva</label>
+        <input type="number" id="newZ" min="6" max="200" value="30"><button class="btn" id="bAdd" style="flex:1">Añadir rueda suelta</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Ejemplos</h2>
+      <div class="row"><select id="ex" aria-label="Cargar ejemplo">
+        <option value="">Cargar un ejemplo…</option>
+        <option value="simple">Reductora simple 20 → 60</option>
+        <option value="compound">Tren compuesto (i = 9)</option>
+        <option value="idler">Con rueda loca (mismo sentido)</option>
+        <option value="mult">Multiplicadora (×12)</option>
+        <option value="lock">Triángulo bloqueado</option>
+      </select></div>
+      <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
+    </div>
+  </aside>
+</main>
+
+<style>
+.tbl{padding:0 max(3vw,16px) 40px}
+.tbl h2{font-size:22px;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;max-width:900px;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:500}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr.on{background:light-dark(#f0eee6,#22252a)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+</style>
+<section class="tbl">
+  <h2>Todas las ruedas</h2>
+  <div class="scroll">
+  <table class="stack"><thead><tr><th>Rueda</th><th>Dientes</th><th>Velocidad (rpm)</th><th>Sentido</th><th>Papel</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>
+</section>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+{
+const M=4,TAU=Math.PI*2,COLORS=['#c9a13b','#8d99a6','#c4703f','#4f6d8f','#a7834f','#6f747c'];
+const $=id=>document.getElementById(id);
+let gears=[],nid=1,motorId=null,outId=null,rpm=120,dir=1,sim=0.2,playing=true,sel=null,ci=0;
+let view={x:0,y:0,s:1},A=0,dirtyUI=true,dirtySave=false,undoStack=[];
+const byId=id=>gears.find(g=>g.id===id);
+const R=g=>M*g.z/2;
+const nf=(n,d)=>n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmtRpm=w=>{const a=Math.abs(w);return a>=100?nf(a,0):a>=10?nf(a,1):nf(a,2)};
+
+/* ---------- modelo ---------- */
+const P=new Map(),L=new Map();
+function layout(){P.clear();L.clear();
+  const f=(g,depth)=>{if(P.has(g.id))return P.get(g.id);const pa=g.parent!=null?byId(g.parent):null;let p,l;
+    if(!pa||depth>200){p={x:g.x,y:g.y};l=g.l0||0}else{const q=f(pa,depth+1),pl=L.get(pa.id);
+      if(g.rel==='axle'){p={x:q.x,y:q.y};l=pl+1}else{const d=R(pa)+R(g);p={x:q.x+d*Math.cos(g.th),y:q.y+d*Math.sin(g.th)};l=pl}}
+    P.set(g.id,p);L.set(g.id,l);return p};
+  gears.forEach(g=>f(g,0))}
+let W=new Map(),ANG=new Map(),BP=new Map(),locked=false,bad=new Set(),order=[];
+function solve(){layout();bad.clear();const adj=new Map(gears.map(g=>[g.id,[]]));
+  const link=(a,b,rel)=>{adj.get(a).push([b,rel]);adj.get(b).push([a,rel])};
+  for(const g of gears)if(g.parent!=null&&byId(g.parent))link(g.parent,g.id,g.rel);
+  for(let i=0;i<gears.length;i++)for(let j=i+1;j<gears.length;j++){const a=gears[i],b=gears[j];
+    if(L.get(a.id)!==L.get(b.id))continue;const pa=P.get(a.id),pb=P.get(b.id),d=Math.hypot(pa.x-pb.x,pa.y-pb.y),s=R(a)+R(b);
+    const tree=(a.parent===b.id||b.parent===a.id);
+    if(tree)continue;
+    if(Math.abs(d-s)<1)link(a.id,b.id,'mesh');
+    else if(d<s+2*M-0.5){bad.add(a.id);bad.add(b.id)}}
+  W.clear();ANG.clear();BP.clear();locked=false;order=[];
+  const m=motorId!=null&&byId(motorId);
+  if(m){W.set(m.id,dir*rpm);order.push(m.id);const q=[m.id];
+    while(q.length){const u=q.shift(),zu=byId(u).z;for(const[v,rel]of adj.get(u)){const zv=byId(v).z;const nv=rel==='mesh'?-W.get(u)*zu/zv:W.get(u);
+      if(!W.has(v)){W.set(v,nv);BP.set(v,{u,rel});order.push(v);q.push(v)}else if(Math.abs(W.get(v)-nv)>1e-6*Math.max(1,Math.abs(nv)))locked=true}}}
+  dirtyUI=true}
+function angles(){if(!order.length)return;ANG.set(order[0],A);
+  for(let k=1;k<order.length;k++){const v=order[k],{u,rel}=BP.get(v);
+    if(rel==='axle'){ANG.set(v,ANG.get(u));continue}
+    const zu=byId(u).z,zv=byId(v).z,pu=P.get(u),pv=P.get(v),th=Math.atan2(pv.y-pu.y,pv.x-pu.x);
+    ANG.set(v,th+Math.PI-Math.PI/zv-(zu/zv)*(ANG.get(u)-th))}}
+const speed=id=>locked||!W.has(id)?0:W.get(id);
+
+function snapshot(){undoStack.push(JSON.stringify({gears,nid,motorId,outId,rpm,dir,ci}));if(undoStack.length>60)undoStack.shift()}
+function restore(s){const o=JSON.parse(s);({gears,nid,motorId,outId,rpm,dir,ci}=o);if(sel!=null&&!byId(sel))sel=null;changed()}
+function changed(){solve();dirtySave=true}
+function addGear(o){const g=Object.assign({id:nid++,z:30,parent:null,rel:null,th:0,x:0,y:0,l0:0,color:COLORS[ci++%COLORS.length]},o);gears.push(g);return g}
+function descendants(id){const s=new Set([id]);let grow=true;while(grow){grow=false;for(const g of gears)if(g.parent!=null&&s.has(g.parent)&&!s.has(g.id)){s.add(g.id);grow=true}}return s}
+function detach(g){layout();const p=P.get(g.id);g.l0=L.get(g.id);g.parent=null;g.rel=null;g.x=p.x;g.y=p.y}
+function clearance(g){layout();const p=P.get(g.id),l=L.get(g.id);let worst=Infinity;
+  for(const h of gears){if(h===g||L.get(h.id)!==l||h.id===g.parent)continue;const q=P.get(h.id);worst=Math.min(worst,Math.hypot(p.x-q.x,p.y-q.y)-(R(g)+R(h)+2*M))}return worst}
+function addMeshed(to,z){snapshot();const g=addGear({z,parent:to.id,rel:'mesh'});let best=-Infinity,bt=0;
+  for(let k=0;k<48;k++){g.th=k*TAU/48;const c=clearance(g);if(c>=4){bt=g.th;best=c;break}if(c>best){best=c;bt=g.th}}
+  g.th=bt;sel=g.id;changed()}
+function addAxle(to,z){snapshot();const g=addGear({z,parent:to.id,rel:'axle'});sel=g.id;changed()}
+function removeGear(g){snapshot();layout();for(const c of gears)if(c.parent===g.id)detach(c);gears=gears.filter(x=>x!==g);
+  if(motorId===g.id)motorId=null;if(outId===g.id)outId=null;if(sel===g.id)sel=null;changed()}
+
+/* ---------- ejemplos ---------- */
+function example(k){snapshot();gears=[];nid=1;ci=0;motorId=outId=null;sel=null;
+  if(k==='simple'){const a=addGear({z:20,x:-120,y:0});const b=addGear({z:60,parent:a.id,rel:'mesh',th:0});motorId=a.id;outId=b.id}
+  if(k==='compound'){const a=addGear({z:15,x:-160,y:60});const b=addGear({z:45,parent:a.id,rel:'mesh',th:-0.35});
+    const c=addGear({z:15,parent:b.id,rel:'axle'});const d=addGear({z:45,parent:c.id,rel:'mesh',th:0.6});motorId=a.id;outId=d.id}
+  if(k==='idler'){const a=addGear({z:24,x:-150,y:0});const b=addGear({z:12,parent:a.id,rel:'mesh',th:0});const c=addGear({z:48,parent:b.id,rel:'mesh',th:0});motorId=a.id;outId=c.id}
+  if(k==='mult'){const a=addGear({z:60,x:-170,y:40});const b=addGear({z:20,parent:a.id,rel:'mesh',th:-0.4});
+    const c=addGear({z:60,parent:b.id,rel:'axle'});const d=addGear({z:15,parent:c.id,rel:'mesh',th:0.9});motorId=a.id;outId=d.id}
+  if(k==='lock'){const a=addGear({z:24,x:-60,y:40});addGear({z:24,parent:a.id,rel:'mesh',th:0});const c=addGear({z:24,parent:a.id,rel:'mesh',th:-Math.PI/3});motorId=a.id;outId=c.id}
+  changed();fit()}
+
+/* ---------- dibujo ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d');let cw=0,ch=0,dpr=1;
+const paths=new Map();
+function gearPath(z){if(paths.has(z))return paths.get(z);const r=M*z/2,ra=r+M,rr=r-1.25*M,p=TAU/z,pa=new Path2D();
+  for(let k=0;k<z;k++){const c=k*p,pts=[[rr,c-p/2],[rr,c-0.3*p],[r,c-0.22*p],[ra,c-0.15*p],[ra,c],[ra,c+0.15*p],[r,c+0.22*p],[rr,c+0.3*p]];
+    pts.forEach(([rad,a],i)=>{const x=rad*Math.cos(a),y=rad*Math.sin(a);k===0&&i===0?pa.moveTo(x,y):pa.lineTo(x,y)})}
+  pa.closePath();const hub=Math.max(3,Math.min(rr*0.22,16));pa.moveTo(hub,0);pa.arc(0,0,hub,0,TAU);
+  if(z>=24){const n=z>=70?6:z>=40?5:4,rc=(rr*0.78+hub*1.6)/2,hr=Math.max(3,(rr*0.78-hub*1.6)/2*0.8);
+    for(let i=0;i<n;i++){const a=i*TAU/n+p/2,x=rc*Math.cos(a),y=rc*Math.sin(a);pa.moveTo(x+hr,y);pa.arc(x,y,hr,0,TAU)}}
+  const o={pa,hub};paths.set(z,o);return o}
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const colCache=new Map();let colKey='';
+function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia('(prefers-color-scheme: dark)').matches;
+  if(k!==colKey){colCache.clear();colKey=k}if(!colCache.has(v)){probe.style.color='var('+v+')';colCache.set(v,getComputedStyle(probe).color)}return colCache.get(v)}
+let drag=null,preview=null;
+function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),mot=css('--motor'),out=css('--out');
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=paper;ctx.fillRect(0,0,cw,ch);
+  // retícula de plano
+  let step=20*view.s;while(step<14)step*=5;ctx.strokeStyle=grid;ctx.lineWidth=1;ctx.beginPath();
+  for(let x=((view.x%step)+step)%step;x<cw;x+=step){ctx.moveTo(Math.round(x)+.5,0);ctx.lineTo(Math.round(x)+.5,ch)}
+  for(let y=((view.y%step)+step)%step;y<ch;y+=step){ctx.moveTo(0,Math.round(y)+.5);ctx.lineTo(cw,Math.round(y)+.5)}ctx.stroke();
+  const list=[...gears].sort((a,b)=>L.get(a.id)-L.get(b.id));
+  ctx.setTransform(dpr*view.s,0,0,dpr*view.s,dpr*view.x,dpr*view.y);
+  for(const g of list){const p=P.get(g.id),{pa,hub}=gearPath(g.z),a=ANG.has(g.id)?ANG.get(g.id):(g.rest||0);
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);
+    ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=8*view.s;ctx.shadowOffsetY=3;
+    ctx.fillStyle=bad.has(g.id)?'#d7262e':g.color;ctx.fill(pa,'evenodd');ctx.shadowColor='transparent';
+    const gr=ctx.createLinearGradient(-R(g),-R(g),R(g),R(g));gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');
+    ctx.fillStyle=gr;ctx.fill(pa,'evenodd');
+    ctx.strokeStyle='rgba(0,0,0,.45)';ctx.lineWidth=1/view.s;ctx.stroke(pa);
+    ctx.beginPath();ctx.arc(0,0,Math.max(4,(R(g)-1.25*M)*0.86),0,TAU);ctx.strokeStyle='rgba(0,0,0,.18)';ctx.stroke();
+    ctx.beginPath();ctx.arc(hub*1.7,0,Math.max(1.5,hub*0.28),0,TAU);ctx.fillStyle='rgba(0,0,0,.55)';ctx.fill();
+    ctx.restore();
+    const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,R(g)+M+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
+    if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
+  if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
+  // etiquetas en coordenadas de pantalla
+  ctx.setTransform(dpr,0,0,dpr,0,0);const stacks=new Map();
+  for(const g of [...gears].sort((a,b)=>L.get(b.id)-L.get(a.id))){const p=P.get(g.id),key=Math.round(p.x)+','+Math.round(p.y);
+    const st=stacks.get(key)||[];st.push(g);stacks.set(key,st)}
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const st of stacks.values())st.forEach((g,i)=>{const p=P.get(g.id);let off=0;if(i>0)off=(R(st[i-1])+M+R(g))/2*view.s+4;
+    const sx=p.x*view.s+view.x,sy=p.y*view.s+view.y+off;const w=speed(g.id);
+    const role=g.id===motorId?'MOTOR · ':g.id===outId?'SALIDA · ':'';const l1=role+'Z'+g.z;
+    const l2=locked&&W.has(g.id)?'bloqueado':W.has(g.id)?fmtRpm(w)+' rpm '+(w>0?'↻':w<0?'↺':''):'sin conectar';
+    ctx.font='600 12px Barlow, sans-serif';const tw=Math.max(ctx.measureText(l1).width,ctx.measureText(l2).width)+14;
+    ctx.fillStyle=g.id===motorId?mot:g.id===outId?out:'rgba(22,24,27,.82)';
+    ctx.beginPath();ctx.roundRect(sx-tw/2,sy-18,tw,36,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(l1,sx,sy-8);ctx.font='500 12px Barlow, sans-serif';ctx.fillText(l2,sx,sy+8)})}
+
+/* ---------- panel ---------- */
+function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
+  $('rpmR').value=Math.min(rpm,3000);$('rpmN').value=rpm;$('cw').setAttribute('aria-pressed',dir>0);$('ccw').setAttribute('aria-pressed',dir<0);
+  $('simV').textContent=Math.round(sim*100)+' %';$('simR').value=Math.round(Math.sqrt(sim)*100);$('play').textContent=playing?'Pausa':'Reanudar';
+  const warn=$('warn');const msgs=[];if(locked)msgs.push('Tren bloqueado: hay un bucle con un número impar de engranes y las ruedas no pueden girar.');
+  if(bad.size)msgs.push('Hay ruedas que chocan (en rojo). Sepáralas o engránalas.');warn.style.display=msgs.length?'block':'none';warn.textContent=msgs.join(' ');
+  const outV=$('outV'),fact=(id,t)=>$(id).textContent=t;
+  if(!m){outV.textContent='—';fact('outDir','Elige un engranaje motor');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
+  else if(!o){outV.textContent='—';fact('outDir','Marca una rueda de salida');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
+  else if(locked){outV.innerHTML='0 <small>rpm</small>';fact('outDir','Bloqueado');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
+  else if(!W.has(o.id)){outV.textContent='—';fact('outDir','La salida no está conectada al motor');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
+  else{const w=W.get(o.id),i=Math.abs(W.get(m.id)/w);outV.innerHTML=fmtRpm(w)+' <small>rpm</small>';
+    fact('outDir',(w>0?'↻ horario':'↺ antihorario')+(Math.sign(w)===Math.sign(W.get(m.id))?', como el motor':', contrario al motor'));
+    fact('ratio',i>=1?nf(i,2)+' : 1 (reduce)':'1 : '+nf(1/i,2)+' (multiplica)');fact('torque','× '+nf(i,2));
+    const steps=[];let v=o.id;while(BP.has(v)){const{u,rel}=BP.get(v);if(rel==='mesh')steps.unshift('('+byId(v).z+'/'+byId(u).z+')');v=u}
+    $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Las ruedas locas no cambian la relación, solo el sentido.':'La salida es la propia rueda motora.'}
+  const g=sel!=null&&byId(sel);$('selEmpty').style.display=g?'none':'block';$('selBody').style.display=g?'block':'none';
+  $('selName').textContent=g?'Rueda '+g.id+(g.id===motorId?' · motor':g.id===outId?' · salida':''):'Rueda seleccionada';
+  if(g){$('zR').value=Math.min(g.z,120);$('zN').value=g.z;$('bDetach').disabled=g.parent==null}
+  $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
+    return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor':g.id===outId?'Salida':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:'Engrana con '+g.parent}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
+  dirtyUI=false}
+
+/* ---------- interacción ---------- */
+function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-view.x)/view.s,y:(e.clientY-r.top-view.y)/view.s}}
+function hit(w){const list=[...gears].sort((a,b)=>L.get(b.id)-L.get(a.id)||R(a)-R(b));
+  return list.find(g=>{const p=P.get(g.id);return Math.hypot(w.x-p.x,w.y-p.y)<R(g)+M})}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=toWorld(e),g=hit(w);
+  if(g){sel=g.id;dirtyUI=true;const p=P.get(g.id);drag={g,ox:w.x-p.x,oy:w.y-p.y,moved:false,snap:false};cv.classList.add('dragging')}
+  else drag={pan:true,sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;
+  if(drag.pan){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
+  const w=toWorld(e),g=drag.g;if(!drag.moved){drag.moved=true;snapshot()}
+  if(g.parent!=null){const pa=byId(g.parent),q=P.get(pa.id),vx=w.x-q.x,vy=w.y-q.y,d=Math.hypot(vx,vy);
+    if(g.rel==='mesh'&&Math.abs(d-(R(pa)+R(g)))<Math.max(40/view.s,R(g)*0.9)){g.th=Math.atan2(vy,vx);solve();return}
+    if(g.rel==='axle'&&d<26/view.s){return}
+    detach(g);drag.ox=drag.oy=0}
+  g.x=w.x-drag.ox;g.y=w.y-drag.oy;preview=null;drag.cand=null;const own=descendants(g.id);
+  for(const h of gears){if(own.has(h.id))continue;const q=P.get(h.id),d=Math.hypot(g.x-q.x,g.y-q.y);
+    if(d<16/view.s){drag.cand={h,rel:'axle'};preview={x:q.x,y:q.y,r:R(g)};break}
+    if(Math.abs(d-(R(h)+R(g)))<24/view.s){const th=Math.atan2(g.y-q.y,g.x-q.x),dd=R(h)+R(g);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}}
+  solve()});
+const endDrag=()=>{if(drag&&drag.g&&drag.cand){const g=drag.g,c=drag.cand;g.parent=c.h.id;g.rel=c.rel;if(c.th!=null)g.th=c.th}
+  if(drag&&drag.g&&drag.moved)changed();drag=null;preview=null;cv.classList.remove('dragging')};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+function zoomAt(f,sx,sy){const ns=Math.min(4,Math.max(0.15,view.s*f));view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+$('zoomIn').onclick=()=>zoomAt(1.25,cw/2,ch/2);$('zoomOut').onclick=()=>zoomAt(0.8,cw/2,ch/2);
+function fit(){layout();if(!gears.length){view={x:cw/2,y:ch/2,s:1};return}let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const g of gears){const p=P.get(g.id),r=R(g)+M;x0=Math.min(x0,p.x-r);y0=Math.min(y0,p.y-r);x1=Math.max(x1,p.x+r);y1=Math.max(y1,p.y+r)}
+  const s=Math.min(2.5,Math.max(0.15,Math.min((cw-60)/(x1-x0),(ch-110)/(y1-y0))));view.s=s;view.x=cw/2-(x0+x1)/2*s;view.y=(ch-40)/2-(y0+y1)/2*s}
+$('fit').onclick=fit;
+window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();if(undoStack.length)restore(undoStack.pop())}
+  else if((e.key==='Delete'||e.key==='Backspace')&&sel!=null){removeGear(byId(sel))}});
+
+const setRpm=v=>{v=Math.max(1,Math.min(10000,Math.round(+v||1)));rpm=v;changed()};
+$('rpmR').oninput=e=>setRpm(e.target.value);$('rpmN').onchange=e=>setRpm(e.target.value);
+$('cw').onclick=()=>{dir=1;changed()};$('ccw').onclick=()=>{dir=-1;changed()};
+$('simR').oninput=e=>{sim=Math.max(0.0001,(e.target.value/100)**2);dirtyUI=true;dirtySave=true};
+$('play').onclick=()=>{playing=!playing;dirtyUI=true};
+const setZ=v=>{const g=byId(sel);if(!g)return;g.z=Math.max(6,Math.min(200,Math.round(+v||6)));changed()};
+$('zR').onpointerdown=()=>snapshot();$('zN').onfocus=()=>snapshot();
+$('zR').oninput=e=>setZ(e.target.value);$('zN').onchange=e=>setZ(e.target.value);
+const newZ=()=>Math.max(6,Math.min(200,Math.round(+$('newZ').value||30)));
+$('bMotor').onclick=()=>{snapshot();motorId=sel;if(outId===sel)outId=null;changed()};
+$('bOut').onclick=()=>{snapshot();outId=sel;if(motorId===sel)motorId=null;changed()};
+$('bMesh').onclick=()=>addMeshed(byId(sel),newZ());$('bAxle').onclick=()=>addAxle(byId(sel),newZ());
+$('bDetach').onclick=()=>{const g=byId(sel);if(g&&g.parent!=null){snapshot();detach(g);g.x+=R(g)*0.6;g.y+=R(g)*0.6;changed()}};
+$('bDel').onclick=()=>{const g=byId(sel);if(g)removeGear(g)};
+$('bAdd').onclick=()=>{snapshot();const g=addGear({z:newZ(),x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});sel=g.id;if(motorId==null)motorId=g.id;changed()};
+$('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
+$('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
+$('clear').onclick=()=>{snapshot();gears=[];motorId=outId=sel=null;changed()};
+$('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;dirtyUI=true}});
+
+/* ---------- arranque ---------- */
+const st=document.getElementById('stage');
+const ro=new ResizeObserver(()=>{const r=st.getBoundingClientRect();const first=!cw;cw=r.width;ch=r.height;dpr=window.devicePixelRatio||1;cv.width=cw*dpr;cv.height=ch*dpr;if(first)fit()});
+ro.observe(st);
+let saved=null;try{saved=localStorage.getItem('engranajes-v1')}catch(e){}
+if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
+if(!saved){example('compound');undoStack=[]}
+let last=performance.now(),saveT=0;
+function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
+  if(playing&&!locked&&motorId!=null&&byId(motorId))A+=dir*rpm*TAU/60*sim*dt;
+  angles();if(cw)draw();if(dirtyUI)ui();
+  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,nid,motorId,outId,rpm,dir,ci,sim}))}catch(e){}}
+  requestAnimationFrame(frame)}
+solve();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
