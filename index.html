@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tren de engranajes</title>
-<meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden y conectan engranajes con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
+<meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden, dibujan a mano y conectan engranajes con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -37,6 +37,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:6px
 .tools button:hover,.btn:hover{border-color:var(--mute)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--out);outline-offset:2px}
 .hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--mute);pointer-events:none}
+.toast{position:absolute;left:50%;bottom:58px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:8px;font-weight:600;font-size:14px;max-width:90%;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.on{opacity:1}
+.tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stage.drawing canvas{cursor:crosshair}
 .warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 </style>
 <header>
@@ -47,12 +51,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   <section class="stage" id="stage">
     <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
     <div class="warn" id="warn"></div>
+    <div class="toast" id="toast" role="status"></div>
     <div class="tools">
+      <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><B>Departamento de Tecnologia:</B> Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</div>
+    <div class="hint"><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla, o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano. Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
   </section>
 
 <style>
@@ -116,7 +122,8 @@ select{width:100%}
       <div class="row"><label for="newZ">Dientes de la rueda nueva</label>
         <input type="number" id="newZ" min="6" max="200" value="30"><button class="btn" id="bAdd" style="flex:1">Añadir rueda suelta</button></div>
     </div>
-   <div class="card">
+
+    <div class="card">
       <h2>Ejemplos</h2>
       <div class="row"><select id="ex" aria-label="Cargar ejemplo">
         <option value="">Cargar un ejemplo…</option>
@@ -128,7 +135,6 @@ select{width:100%}
       </select></div>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
- 
   </aside>
 </main>
 
@@ -232,7 +238,36 @@ const probe=document.createElement('i');probe.style.display='none';document.body
 const colCache=new Map();let colKey='';
 function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia('(prefers-color-scheme: dark)').matches;
   if(k!==colKey){colCache.clear();colKey=k}if(!colCache.has(v)){probe.style.color='var('+v+')';colCache.set(v,getComputedStyle(probe).color)}return colCache.get(v)}
-let drag=null,preview=null;
+let drag=null,preview=null,drawMode=false,stroke=[];
+const HINT_MOVE=$('hint').textContent,HINT_DRAW='Dibuja la silueta de una rueda: un círculo (los dientes salen de su tamaño) o una rueda con sus dientes (se cuentan). Trázala junto a otra para engranarla, o sobre su centro para el mismo eje.';
+function setDraw(on){drawMode=on;$('drawBtn').setAttribute('aria-pressed',on);st.classList.toggle('drawing',on);$('hint').textContent=on?HINT_DRAW:HINT_MOVE}
+let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
+function resample(pts,n){const d=[0];for(let i=1;i<pts.length;i++)d.push(d[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
+  const tot=d[d.length-1],out=[];let j=0;for(let k=0;k<n;k++){const t=tot*k/n;while(j<d.length-2&&d[j+1]<t)j++;const f=(t-d[j])/((d[j+1]-d[j])||1);
+    out.push({x:pts[j].x+(pts[j+1].x-pts[j].x)*f,y:pts[j].y+(pts[j+1].y-pts[j].y)*f})}return{out,tot}}
+function analyse(raw){if(raw.length<10)return{err:'El trazo es demasiado corto.'};
+  let{out:pts}=resample(raw,360),cx=0,cy=0;pts.forEach(p=>{cx+=p.x;cy+=p.y});cx/=pts.length;cy/=pts.length;
+  {let cum=0,cut=pts.length;for(let i=1;i<pts.length;i++){let a=Math.atan2(pts[i].y-cy,pts[i].x-cx)-Math.atan2(pts[i-1].y-cy,pts[i-1].x-cx);a=(a+3*Math.PI)%TAU-Math.PI;cum+=a;if(Math.abs(cum)>=TAU){cut=i;break}}
+   if(cut<pts.length-2){pts=resample(pts.slice(0,cut+1),360).out;cx=0;cy=0;pts.forEach(p=>{cx+=p.x;cy+=p.y});cx/=pts.length;cy/=pts.length}}
+  const d=pts.map(p=>Math.hypot(p.x-cx,p.y-cy)),r=d.reduce((a,b)=>a+b,0)/d.length;
+  if(r<3*M)return{err:'Dibuja la rueda un poco más grande.'};
+  let sweep=0;for(let i=1;i<pts.length;i++){let a=Math.atan2(pts[i].y-cy,pts[i].x-cx)-Math.atan2(pts[i-1].y-cy,pts[i-1].x-cx);a=(a+3*Math.PI)%TAU-Math.PI;sweep+=a}
+  const gap=Math.hypot(raw[0].x-raw[raw.length-1].x,raw[0].y-raw[raw.length-1].y);
+  if(Math.abs(sweep)<1.6*Math.PI||gap>r*0.9)return{err:'Cierra la silueta: dibuja una vuelta completa.'};
+  const rms=Math.sqrt(d.reduce((a,v)=>a+(v-r)**2,0)/d.length)/r;if(rms>0.3)return{err:'La forma no parece una rueda: dibuja algo más redondo.'};
+  const sm=d.map((_,i)=>(d[(i+359)%360]+d[i]+d[(i+1)%360])/3),so=[...sm].sort((a,b)=>a-b),p10=so[36],p90=so[324],med=so[180],amp=p90-p10;
+  let teeth=0;if(amp/r>0.07){let up=sm[0]>med;for(let k=1;k<=360;k++){const v=sm[k%360];if(!up&&v>med+amp*0.2){up=true;teeth++}else if(up&&v<med-amp*0.2)up=false}}
+  if(teeth>=6){const ro=(med+p90)/2;return{x:cx,y:cy,z:Math.min(200,teeth),counted:true,r:ro}}
+  return{x:cx,y:cy,z:Math.max(6,Math.min(200,Math.round(2*r/M))),counted:false,r}}
+function finishStroke(raw){const a=analyse(raw);if(a.err){toast(a.err);return}
+  const nr=M*a.z/2;let best=null,be=Infinity;layout();
+  for(const h of gears){const q=P.get(h.id),dd=Math.hypot(a.x-q.x,a.y-q.y);
+    if(dd<Math.max(0.4*Math.min(a.r,R(h)),18/view.s)&&dd<be){best={h,rel:'axle'};be=dd}
+    const e=Math.abs(dd-(R(h)+nr));if(e<Math.max(0.35*nr,0.35*Math.abs(a.r-nr)+26/view.s)&&e<be){best={h,rel:'mesh',th:Math.atan2(a.y-q.y,a.x-q.x)};be=e}}
+  snapshot();const g=addGear({z:a.z,x:a.x,y:a.y});
+  if(best){g.parent=best.h.id;g.rel=best.rel;if(best.th!=null)g.th=best.th}
+  if(motorId==null)motorId=g.id;sel=g.id;changed();
+  toast('Rueda de Z'+a.z+(a.counted?' (dientes contados en tu dibujo)':'')+(best?(best.rel==='axle'?', en el eje de la rueda '+best.h.id:', engranada con la rueda '+best.h.id):''))}
 function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),mot=css('--motor'),out=css('--out');
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=paper;ctx.fillRect(0,0,cw,ch);
   // retícula de plano
@@ -253,6 +288,8 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,R(g)+M+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
+  if(stroke.length>1){ctx.beginPath();ctx.moveTo(stroke[0].x,stroke[0].y);for(const p of stroke)ctx.lineTo(p.x,p.y);
+    ctx.strokeStyle=out;ctx.lineWidth=3/view.s;ctx.lineJoin=ctx.lineCap='round';ctx.stroke()}
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
   // etiquetas en coordenadas de pantalla
   ctx.setTransform(dpr,0,0,dpr,0,0);const stacks=new Map();
@@ -294,10 +331,13 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
 function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-view.x)/view.s,y:(e.clientY-r.top-view.y)/view.s}}
 function hit(w){const list=[...gears].sort((a,b)=>L.get(b.id)-L.get(a.id)||R(a)-R(b));
   return list.find(g=>{const p=P.get(g.id);return Math.hypot(w.x-p.x,w.y-p.y)<R(g)+M})}
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=toWorld(e),g=hit(w);
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=toWorld(e);
+  if(drawMode){stroke=[w];drag={draw:true};return}
+  const g=hit(w);
   if(g){sel=g.id;dirtyUI=true;const p=P.get(g.id);drag={g,ox:w.x-p.x,oy:w.y-p.y,moved:false,snap:false};cv.classList.add('dragging')}
   else drag={pan:true,sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y}});
 cv.addEventListener('pointermove',e=>{if(!drag)return;
+  if(drag.draw){const w=toWorld(e),l=stroke[stroke.length-1];if(Math.hypot(w.x-l.x,w.y-l.y)>1.5/view.s)stroke.push(w);return}
   if(drag.pan){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
   const w=toWorld(e),g=drag.g;if(!drag.moved){drag.moved=true;snapshot()}
   if(g.parent!=null){const pa=byId(g.parent),q=P.get(pa.id),vx=w.x-q.x,vy=w.y-q.y,d=Math.hypot(vx,vy);
@@ -309,7 +349,8 @@ cv.addEventListener('pointermove',e=>{if(!drag)return;
     if(d<16/view.s){drag.cand={h,rel:'axle'};preview={x:q.x,y:q.y,r:R(g)};break}
     if(Math.abs(d-(R(h)+R(g)))<24/view.s){const th=Math.atan2(g.y-q.y,g.x-q.x),dd=R(h)+R(g);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}}
   solve()});
-const endDrag=()=>{if(drag&&drag.g&&drag.cand){const g=drag.g,c=drag.cand;g.parent=c.h.id;g.rel=c.rel;if(c.th!=null)g.th=c.th}
+const endDrag=()=>{if(drag&&drag.draw){const pts=stroke;stroke=[];drag=null;finishStroke(pts);return}
+  if(drag&&drag.g&&drag.cand){const g=drag.g,c=drag.cand;g.parent=c.h.id;g.rel=c.rel;if(c.th!=null)g.th=c.th}
   if(drag&&drag.g&&drag.moved)changed();drag=null;preview=null;cv.classList.remove('dragging')};
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 function zoomAt(f,sx,sy){const ns=Math.min(4,Math.max(0.15,view.s*f));view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns}
@@ -319,8 +360,11 @@ function fit(){layout();if(!gears.length){view={x:cw/2,y:ch/2,s:1};return}let x0
   for(const g of gears){const p=P.get(g.id),r=R(g)+M;x0=Math.min(x0,p.x-r);y0=Math.min(y0,p.y-r);x1=Math.max(x1,p.x+r);y1=Math.max(y1,p.y+r)}
   const s=Math.min(2.5,Math.max(0.15,Math.min((cw-60)/(x1-x0),(ch-110)/(y1-y0))));view.s=s;view.x=cw/2-(x0+x1)/2*s;view.y=(ch-40)/2-(y0+y1)/2*s}
 $('fit').onclick=fit;
+$('drawBtn').onclick=()=>setDraw(!drawMode);
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();if(undoStack.length)restore(undoStack.pop())}
+  else if(e.key==='d'||e.key==='D')setDraw(!drawMode);
+  else if(e.key==='Escape'&&drawMode)setDraw(false);
   else if((e.key==='Delete'||e.key==='Backspace')&&sel!=null){removeGear(byId(sel))}});
 
 const setRpm=v=>{v=Math.max(1,Math.min(10000,Math.round(+v||1)));rpm=v;changed()};
@@ -338,7 +382,7 @@ $('bMesh').onclick=()=>addMeshed(byId(sel),newZ());$('bAxle').onclick=()=>addAxl
 $('bDetach').onclick=()=>{const g=byId(sel);if(g&&g.parent!=null){snapshot();detach(g);g.x+=R(g)*0.6;g.y+=R(g)*0.6;changed()}};
 $('bDel').onclick=()=>{const g=byId(sel);if(g)removeGear(g)};
 $('bAdd').onclick=()=>{snapshot();const g=addGear({z:newZ(),x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});sel=g.id;if(motorId==null)motorId=g.id;changed()};
- $('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
+$('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
 $('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
 $('clear').onclick=()=>{snapshot();gears=[];motorId=outId=sel=null;changed()};
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;dirtyUI=true}});
