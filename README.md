@@ -15,6 +15,7 @@ Simulador web de transmisiones (engranajes, cadenas, poleas y correas) que funci
 - Anima el giro de todas las ruedas, sincronizado diente a diente, con cámara lenta ajustable.
 - Detecta ruedas que chocan y trenes bloqueados (bucles con un número impar de engranes).
 - Incluye ejemplos: reductora simple, tren compuesto, rueda loca, multiplicadora y triángulo bloqueado.
+- Añade **etiquetas de texto** en cualquier punto del lienzo con el botón **Aa Etiqueta** (tecla T): se pueden mover, editar y borrar, y se guardan con el diseño.
 - Deshacer (Ctrl+Z), zoom, desplazamiento y guardado automático en el navegador.
 
 ## Uso
@@ -30,7 +31,9 @@ Abre `index.html` en cualquier navegador moderno, o visita la demo de GitHub Pag
 | Unir ruedas con cadena o correa | En modo dibujo, rodea dos o más engranajes (cadena) o poleas (correa) con una línea cerrada |
 | Añadir o dibujar poleas | Elige «Polea» en el panel antes de añadir o dibujar |
 | Moverse por el plano | Arrastra el fondo; rueda del ratón para zoom |
-| Borrar la rueda seleccionada | Tecla Supr o botón «Eliminar» |
+| Añadir una etiqueta | Pulsa «Aa Etiqueta» (o T), toca el lienzo y escribe; Intro para terminar |
+| Mover o editar una etiqueta | Arrástrala; doble clic (o el panel «Etiqueta») para cambiar el texto |
+| Borrar la rueda o etiqueta seleccionada | Tecla Supr o botón «Eliminar» |
 
 ## Fórmulas
 
