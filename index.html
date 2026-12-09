@@ -383,19 +383,25 @@ function finishStroke(raw){const enc=enclosedGears(raw);if(enc.err){toast(enc.er
   if(best){g.parent=best.h.id;g.rel=best.rel;if(best.th!=null)g.th=best.th}
   if(motorId==null)motorId=g.id;sel=g.id;changed();
   toast((pul?KIND_NAME[spec.kind]+' de Ø'+spec.d+' mm':'Rueda de Z'+a.z)+(a.counted?' (dientes contados en tu dibujo)':'')+(best?(best.rel==='axle'?', en el eje de la rueda '+best.h.id:(contactRel(spec,best.h)==='fric'?', en contacto con la rueda ':', engranada con la rueda ')+best.h.id):''))}
-function drawChain(c){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;
-    if(c.type==='belt'){const{h,len}=geo,e0=geo.eng[0],s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0,n=Math.max(6,Math.round(len/22)),per=len/n;
+function drawChain(c,lay){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;
+    if(c.type==='belt'){
+      // cada tramo de la correa va en el plano de su polea: alrededor de una polea de un plano inferior se dibuja en ese plano
+      // (debajo de lo que haya encima); el resto, en el plano más alto de la correa
+      const top=Math.max(...geo.eng.map(i=>L.get(i))),disk=id=>{const g=byId(id),p=P.get(id),rr=OR(g)+1.5*M,d=new Path2D();d.moveTo(p.x+rr,p.y);d.arc(p.x,p.y,rr,0,TAU);return d};
+      ctx.save();
+      if(lay===top){for(const id of geo.eng)if(L.get(id)<top){const d=disk(id);d.rect(-1e6,-1e6,2e6,2e6);ctx.clip(d,'evenodd')}}
+      else{const u=new Path2D();for(const id of geo.eng)if(L.get(id)===lay)u.addPath(disk(id));ctx.clip(u)}
+      const{h,len}=geo,e0=geo.eng[0],s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0,n=Math.max(6,Math.round(len/22)),per=len/n;
       ctx.beginPath();ctx.moveTo(h[0].x,h[0].y);for(const q of h)ctx.lineTo(q.x,q.y);ctx.closePath();ctx.lineJoin='round';
       ctx.lineWidth=1.9*M;ctx.strokeStyle='#2f2b27';ctx.stroke();ctx.lineWidth=0.9*M;ctx.strokeStyle='#4a443d';ctx.stroke();
       ctx.setLineDash([per*0.28,per*0.72]);ctx.lineDashOffset=-(((s0%len)+len)%len);ctx.lineWidth=1.5*M;ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineCap='butt';ctx.stroke();ctx.setLineDash([]);ctx.lineDashOffset=0;
       // la correa va metida en la garganta: el borde frontal de cada polea tapa su parte interior
-      const top=Math.max(...geo.eng.map(i=>L.get(i)));// solo las poleas del plano de la correa; las de planos inferiores quedan debajo
-      for(const id of geo.eng){const g=byId(id);if(!g||!isP(g)||L.get(id)!==top)continue;const p=P.get(id),r=R(g),ro=r+0.35*M,ri=r-1.2*M,a=ANG.has(id)?ANG.get(id):(g.rest||0);
+      for(const id of geo.eng){const g=byId(id);if(!g||!isP(g)||L.get(id)!==lay)continue;const p=P.get(id),r=R(g),ro=r+0.35*M,ri=r-1.2*M,a=ANG.has(id)?ANG.get(id):(g.rest||0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);const fl=new Path2D();fl.arc(0,0,ro,0,TAU);fl.moveTo(ri,0);fl.arc(0,0,ri,0,TAU,true);
         ctx.fillStyle=bad.has(id)?'#d7262e':g.color;ctx.fill(fl,'evenodd');
         const gr=ctx.createLinearGradient(-r,-r,r,r);gr.addColorStop(0,'rgba(255,255,255,.28)');gr.addColorStop(.5,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(0,0,0,.22)');ctx.fillStyle=gr;ctx.fill(fl,'evenodd');
         ctx.beginPath();ctx.arc(0,0,ro,0,TAU);ctx.strokeStyle='rgba(0,0,0,.4)';ctx.lineWidth=1/view.s;ctx.stroke();ctx.restore()}
-      return}const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
+      ctx.restore();return}const{h,cum,len}=geo,n=Math.max(4,2*Math.round(len/(2*PITCH))),pp=len/n;
     const e0=geo.eng[0];const s0=ANG.has(e0)?geo.sign*ANG.get(e0)*R(byId(e0)):0;const off=((s0%len)+len)%len;const pins=[];
     for(let k=0;k<n;k++){const t=(off+k*pp)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1);pins.push({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})}
     ctx.lineCap='round';
@@ -432,7 +438,7 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,OR(g)+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
-  for(const c of chains)if(chainLayer(c)===lay)drawChain(c)}
+  for(const c of chains){const geo=CG.get(c.id);if(c.type==='belt'?geo&&geo.eng.some(id=>L.get(id)===lay):chainLayer(c)===lay)drawChain(c,lay)}}
   if(stroke.length>1){ctx.beginPath();ctx.moveTo(stroke[0].x,stroke[0].y);for(const p of stroke)ctx.lineTo(p.x,p.y);
     ctx.strokeStyle=out;ctx.lineWidth=3/view.s;ctx.lineJoin=ctx.lineCap='round';ctx.stroke()}
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
