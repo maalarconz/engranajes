@@ -327,7 +327,7 @@ $('bMesh').onclick=()=>addMeshed(byId(sel),newZ());$('bAxle').onclick=()=>addAxl
 $('bDetach').onclick=()=>{const g=byId(sel);if(g&&g.parent!=null){snapshot();detach(g);g.x+=R(g)*0.6;g.y+=R(g)*0.6;changed()}};
 $('bDel').onclick=()=>{const g=byId(sel);if(g)removeGear(g)};
 $('bAdd').onclick=()=>{snapshot();const g=addGear({z:newZ(),x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});sel=g.id;if(motorId==null)motorId=g.id;changed()};
-$('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
+// $('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''};
 $('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
 $('clear').onclick=()=>{snapshot();gears=[];motorId=outId=sel=null;changed()};
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;dirtyUI=true}});
