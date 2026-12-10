@@ -57,14 +57,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <input type="text" class="labed" id="dimEd" inputmode="decimal" size="7" aria-label="Valor de la cota en mm" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
-      <button id="shpBtn" aria-pressed="false" title="Dibujar a mano alzada una forma cerrada, que se simplifica a lados rectos (tecla F)">⬠ Forma</button>
+      <button id="shpBtn" hidden aria-pressed="false" title="Dibujar a mano alzada una forma cerrada, que se simplifica a lados rectos (tecla F)">⬠ Forma</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
       <button id="dimBtn" aria-pressed="true" title="Mostrar las cotas horizontal y vertical entre el eje motor y la rueda seleccionada (tecla C)">↔ Cotas</button>
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla (o ponerla en contacto, si es de fricción), o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano, con ⬠ Forma trazar a mano alzada una figura cerrada que se convierte en un polígono de lados rectos, y con Aa Etiqueta escribir notas en cualquier punto del plano. Al tocar o arrastrar una rueda verás sus cotas horizontal y vertical respecto al eje motor; toca el valor de una cota para escribir la medida exacta (↔ Cotas para ocultarlas). Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
+    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla (o ponerla en contacto, si es de fricción), o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano, y con Aa Etiqueta escribir notas en cualquier punto del plano. Al tocar o arrastrar una rueda verás sus cotas horizontal y vertical respecto al eje motor; toca el valor de una cota para escribir la medida exacta (↔ Cotas para ocultarlas). Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
   </section>
 
 <style>
@@ -299,6 +299,8 @@ function closeEditor(save){if(!editing)return;const{l,isNew}=editing,ed=$('labEd
   else if(save&&!isNew)removeLabel(l);
   dirtyUI=true}
 /* ---------- formas a mano alzada ---------- */
+// En pausa (petición de Marc): true vuelve a mostrar el botón ⬠ Forma y la tecla F (y conviene volver a citar ⬠ Forma en el texto de ayuda)
+const SHAPES_ON=false;
 const shpById=id=>shapes.find(s=>s.id===id);
 function removeShape(s){if(!s)return;snapshot();shapes=shapes.filter(x=>x!==s);if(selS===s.id)selS=null;changed()}
 function segDist(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,l2=dx*dx+dy*dy;let t=l2?((p.x-a.x)*dx+(p.y-a.y)*dy)/l2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)}
@@ -645,13 +647,13 @@ function fit(){layout();if(!gears.length&&!labels.length&&!shapes.length){view={
 $('fit').onclick=fit;
 $('drawBtn').onclick=()=>setDraw(!drawMode);
 $('labBtn').onclick=()=>setLabelMode(!labelMode);
-$('shpBtn').onclick=()=>setShapeMode(!shapeMode);
+$('shpBtn').onclick=()=>setShapeMode(!shapeMode);$('shpBtn').hidden=!SHAPES_ON;
 $('dimBtn').onclick=()=>setDims(!showDims);setDims(showDims);
 window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();if(undoStack.length)restore(undoStack.pop())}
   else if(e.key==='d'||e.key==='D')setDraw(!drawMode);
   else if(e.key==='t'||e.key==='T')setLabelMode(!labelMode);
-  else if(e.key==='f'||e.key==='F')setShapeMode(!shapeMode);
+  else if(SHAPES_ON&&(e.key==='f'||e.key==='F'))setShapeMode(!shapeMode);
   else if(e.key==='c'||e.key==='C')setDims(!showDims);
   else if(e.key==='Escape'&&(drawMode||labelMode||shapeMode)){setDraw(false);setLabelMode(false);setShapeMode(false)}
   else if((e.key==='Delete'||e.key==='Backspace')&&selL!=null){removeLabel(labById(selL))}
