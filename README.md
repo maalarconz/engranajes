@@ -12,6 +12,7 @@ Simulador web de transmisiones (engranajes, cadenas, poleas, correas y ruedas de
 - Añade **ruedas de fricción** (lisas, con banda de goma, definidas por su diámetro): transmiten el giro por contacto con otras ruedas de fricción (no con engranajes ni poleas; para combinarlas, móntalas en el mismo eje), invierten el sentido y la velocidad depende de los diámetros. Se arrastran junto a otra rueda, se dibujan eligiendo «Fricción» en el panel o se añaden con «+ En contacto».
 - Une ruedas con **cadena** dibujando una silueta cerrada alrededor de dos o más de ellas: giran en el mismo sentido y la velocidad se transmite según sus dientes (`n₂ = n₁ · Z₁ / Z₂`). Incluye el ejemplo de una bicicleta (plato 44, piñón 16).
 - Fija la velocidad (rpm) y el sentido del engranaje motor.
+- **Modo vehículo** (panel Motor → «Vehículo con chasis»): el motor y todo el mecanismo van montados en un chasis visto de perfil con dos neumáticos sobre el suelo. Si la transmisión llega a un neumático (correa o cadena hasta una rueda montada en su eje, un engranaje en su eje o una rueda de fricción que lo toque), el chasis avanza o retrocede a la velocidad lineal `v = n · π · D / 60`; si no llega, se queda quieto. Los dos neumáticos ruedan sobre el mismo suelo, así que el que no recibe el motor gira arrastrado por él. «Volver al inicio» devuelve el vehículo a su posición y «Motor fijo» quita el chasis y los neumáticos.
 - Calcula la velocidad y el sentido de la rueda de salida, la relación de transmisión `i` (con el desglose, p. ej. `i = (45/15) · (45/15) = 9`) y la multiplicación ideal del par.
 - Anima el giro de todas las ruedas, sincronizado diente a diente, con cámara lenta ajustable.
 - Detecta ruedas que chocan y trenes bloqueados (bucles con un número impar de engranes).
@@ -35,6 +36,7 @@ Abre `index.html` en cualquier navegador moderno, o visita la demo de GitHub Pag
 | Moverse por el plano | Arrastra el fondo; rueda del ratón para zoom |
 | Añadir una etiqueta | Pulsa «Aa Etiqueta» (o T), toca el lienzo y escribe; Intro para terminar |
 | Mover o editar una etiqueta | Arrástrala; doble clic (o el panel «Etiqueta») para cambiar el texto |
+| Montar el motor en un vehículo | Panel Motor → «Vehículo con chasis» y conecta la rueda motora con un neumático |
 | Borrar la rueda o etiqueta seleccionada | Tecla Supr o botón «Eliminar» |
 
 ## Fórmulas
