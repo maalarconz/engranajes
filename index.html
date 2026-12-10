@@ -508,7 +508,7 @@ function openDimEdit(h){const g=byId(sel),r=relPos(g);if(!r)return;const ed=$('d
 function closeDimEdit(save){if(!dimEdit)return;const{axis,id}=dimEdit,ed=$('dimEd'),v=parseMm(ed.value);dimEdit=null;ed.style.display='none';
   const g=byId(id),r=relPos(g);if(!save||v==null||!r)return;const cur=axis==='x'?r.dx:r.dy,nv=(v<0?-1:1)*(Math.sign(cur)||1)*Math.abs(v);
   if(Math.abs(nv-cur)<1e-6)return;placeRel(g,axis==='x'?nv:r.dx,axis==='y'?nv:r.dy)}
-function setDims(on){showDims=on;$('dimBtn').setAttribute('aria-pressed',on);try{localStorage.setItem('engranajes-cotas',on?'1':'0')}catch(e){}}
+function setDims(on){showDims=on;dirtyUI=true;$('dimBtn').setAttribute('aria-pressed',on);try{localStorage.setItem('engranajes-cotas',on?'1':'0')}catch(e){}}
 
 /* ---------- panel ---------- */
 function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
@@ -534,7 +534,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   if(g){const pl=isD(g);$('zLbl').textContent=pl?(isF(g)?'Diámetro de la rueda de fricción (mm)':'Diámetro de la polea (mm)'):'Número de dientes (Z)';
     Object.assign($('zR'),pl?{min:20,max:400,step:5}:{min:6,max:120,step:1});Object.assign($('zN'),pl?{min:10,max:600,step:5}:{min:6,max:200,step:1});
     $('zR').value=size(g);$('zN').value=size(g);
-    const rp=relPos(g);$('posRow').style.display=rp?'flex':'none';const f1=v=>{const r=Math.round(v*10)/10;return nf(r,Number.isInteger(r)?0:1).replace(/\./g,'')};
+    const rp=relPos(g);$('posRow').style.display=rp&&showDims?'flex':'none';const f1=v=>{const r=Math.round(v*10)/10;return nf(r,Number.isInteger(r)?0:1).replace(/\./g,'')};
     if(rp){if(document.activeElement!==$('posX'))$('posX').value=f1(rp.dx);if(document.activeElement!==$('posY'))$('posY').value=f1(-rp.dy)}$('bDetach').disabled=g.parent==null;
     const mOK=canTouch(g,{kind:newKind}),fr=contactRel(g,{kind:newKind})==='fric';$('bMesh').disabled=!mOK;$('bMesh').textContent=fr?'+ En contacto':'+ Engranar nueva';
     $('bMesh').title=mOK?'':'Un engranaje solo engrana con engranajes, una rueda de fricción solo toca otras de fricción y una polea se une por correa'}
