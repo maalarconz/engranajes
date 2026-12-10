@@ -177,6 +177,8 @@ select{width:100%}
         <option value="car">Vehículo: motor y correa a la rueda trasera</option>
         <option value="car2">Vehículo: motor engranado con la rueda delantera</option>
       </select></div>
+      <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json (también puedes arrastrarlo al lienzo)">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar todo el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
+      <input type="file" id="openFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
   </aside>
@@ -305,6 +307,9 @@ function removeLabel(l){if(!l)return;snapshot();labels=labels.filter(x=>x!==l);i
 function editLabel(l,isNew){const ed=$('labEd');editing={l,isNew};ed.value=l.text;ed.size=Math.max(10,l.text.length+2);ed.style.display='block';placeEditor();ed.focus();ed.select()}
 function placeEditor(){if(!editing)return;const ed=$('labEd'),l=editing.l;ed.style.left=(l.x*view.s+view.x)+'px';ed.style.top=(l.y*view.s+view.y)+'px';ed.style.fontSize=Math.max(13,LF*view.s)+'px'}
 function closeEditor(save){if(!editing)return;const{l,isNew}=editing,ed=$('labEd'),v=ed.value.trim();editing=null;ed.style.display='none';
+  if(save&&v){isKey(v).then(k=>{if(k){unlockSave();dirtyUI=true;return}applyLabel(l,isNew,v,save)});return}
+  applyLabel(l,isNew,v,save)}
+function applyLabel(l,isNew,v,save){
   if(save&&v){if(isNew){snapshot();l.text=v;labels.push(l);selL=l.id;sel=null;selS=null;changed()}else if(v!==l.text){snapshot();l.text=v;changed()}}
   else if(save&&!isNew)removeLabel(l);
   dirtyUI=true}
@@ -745,9 +750,11 @@ $('ex').onchange=e=>{if(e.target.value)example(e.target.value);e.target.value=''
 $('undo').onclick=()=>{if(undoStack.length)restore(undoStack.pop())};
 $('clear').onclick=()=>{snapshot();car=null;chains=[];gears=[];labels=[];shapes=[];selS=null;selL=null;motorId=outId=sel=null;changed()};
 $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if(tr){sel=+tr.dataset.id;selL=null;selS=null;dirtyUI=true}});
-$('labTxt').onfocus=()=>snapshot();
+let labOld='';$('labTxt').onfocus=()=>{snapshot();const l=labById(selL);labOld=l?l.text:''};
 $('labTxt').oninput=e=>{const l=labById(selL);if(l){l.text=e.target.value;dirtySave=true}};
-$('labTxt').onchange=e=>{const l=labById(selL);if(!l)return;const v=e.target.value.trim();if(!v){labels=labels.filter(x=>x!==l);selL=null}else l.text=v;changed()};
+$('labTxt').onchange=e=>{const l=labById(selL);if(!l)return;const v=e.target.value.trim();
+  isKey(v).then(k=>{if(k){l.text=labOld;e.target.value=labOld;unlockSave();changed();return}
+    if(!v){labels=labels.filter(x=>x!==l);selL=null}else l.text=v;changed()})};
 $('posX').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,v,r.dy);dirtyUI=true};
 $('posY').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,r.dx,-v);dirtyUI=true};
 $('mFix').onclick=()=>setCarMode(false);$('mCar').onclick=()=>setCarMode(true);
@@ -759,6 +766,55 @@ $('shpDel').onclick=()=>removeShape(shpById(selS));
 const st=document.getElementById('stage');
 const ro=new ResizeObserver(()=>{const r=st.getBoundingClientRect();const first=!cw;cw=r.width;ch=r.height;dpr=window.devicePixelRatio||1;cv.width=cw*dpr;cv.height=ch*dpr;if(first)fit()});
 ro.observe(st);
+/* ---------- ficheros .json: abrir (todos) y guardar (desbloqueado con una etiqueta clave) ---------- */
+// Solo se guarda la huella SHA-256 de la palabra clave, nunca la palabra en claro.
+const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
+async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
+function unlockSave(){$('saveBtn').hidden=false;try{sessionStorage.setItem('engranajes-sv','1')}catch(e){}toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S).')}
+try{if(sessionStorage.getItem('engranajes-sv')==='1')$('saveBtn').hidden=false}catch(e){}
+function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car},null,1)}
+async function saveFile(){if($('saveBtn').hidden)return;const txt=designJSON(),d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name=`engranajes-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Diseño de engranajes',accept:{'application/json':['.json']}}]});
+    const w=await h.createWritable();await w.write(txt);await w.close();toast('Diseño guardado en «'+h.name+'».');return}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Diseño descargado como «'+name+'».')}
+// Comprueba el fichero campo a campo; lanza un Error con un mensaje para el usuario si algo no cuadra.
+function parseDesign(txt){let o;try{o=JSON.parse(txt)}catch(e){throw Error('El fichero no es un JSON válido.')}
+  const no=m=>{throw Error('El fichero no es un diseño de Engranajes válido ('+m+').')},num=v=>typeof v==='number'&&isFinite(v),opt=(v,d)=>v==null?d:num(v)?v:no('número incorrecto');
+  if(!o||typeof o!=='object'||Array.isArray(o))no('no contiene un diseño');if(o.app!=null&&o.app!=='engranajes')no('es de otra aplicación');
+  if(!Array.isArray(o.gears))no('falta la lista de ruedas');if(o.gears.length>500)no('demasiadas ruedas');
+  const ids=new Set(),G=o.gears.map(g=>{if(!g||typeof g!=='object')no('rueda incorrecta');if(!Number.isInteger(g.id)||g.id<1||ids.has(g.id))no('identificador de rueda repetido o incorrecto');ids.add(g.id);
+    const kind=g.kind==null?'gear':g.kind;if(!['gear','pulley','friction','tire'].includes(kind))no('tipo de rueda desconocido');
+    const r={id:g.id,kind,parent:g.parent==null?null:g.parent,rel:g.rel==null?null:g.rel,th:opt(g.th,0),x:opt(g.x,0),y:opt(g.y,0),l0:opt(g.l0,0),
+      color:typeof g.color==='string'&&/^#[0-9a-f]{3,8}$/i.test(g.color)?g.color:COLORS[g.id%COLORS.length]};
+    if(kind==='gear'){if(!num(g.z)||g.z<3||g.z>1000)no('número de dientes incorrecto');r.z=Math.round(g.z)}else{if(!num(g.d)||g.d<=0||g.d>5000)no('diámetro incorrecto');r.d=g.d;if(num(g.z)&&g.z>=3&&g.z<=1000)r.z=Math.round(g.z)}
+    if(r.parent!=null&&!['mesh','axle'].includes(r.rel))no('unión entre ruedas desconocida');if(r.parent==null)r.rel=null;return r});
+  for(const g of G){if(g.parent!=null&&!ids.has(g.parent))no('una rueda depende de otra que no existe');let p=g,k=0;while(p&&p.parent!=null&&k<=G.length){p=G.find(x=>x.id===p.parent);k++}if(k>G.length)no('uniones en círculo')}
+  const C=(o.chains==null?[]:Array.isArray(o.chains)?o.chains:no('lista de cadenas incorrecta')).map((c,i)=>{if(!c||!Array.isArray(c.m)||c.m.some(x=>!ids.has(x)))no('una cadena o correa une ruedas que no existen');
+    const r={id:Number.isInteger(c.id)?c.id:i+1,m:[...new Set(c.m)]};if(c.type==='belt')r.type='belt';if(c.cross)r.cross=true;return r}).filter(c=>c.m.length>=2);
+  const Lb=(o.labels==null?[]:Array.isArray(o.labels)?o.labels:no('lista de etiquetas incorrecta')).map((l,i)=>{if(!l||typeof l.text!=='string'||!num(l.x)||!num(l.y))no('etiqueta incorrecta');
+    return{id:Number.isInteger(l.id)?l.id:i+1,text:l.text.slice(0,80),x:l.x,y:l.y}}).filter(l=>l.text.trim());
+  const S=(o.shapes==null?[]:Array.isArray(o.shapes)?o.shapes:no('lista de formas incorrecta')).map((s,i)=>{if(!s||!Array.isArray(s.pts)||s.pts.length<3||s.pts.length>2000||s.pts.some(p=>!p||!num(p.x)||!num(p.y)))no('forma incorrecta');
+    return{id:Number.isInteger(s.id)?s.id:i+1,pts:s.pts.map(p=>({x:p.x,y:p.y}))}});
+  const ref=v=>v==null?null:ids.has(v)?v:no('motor o salida en una rueda que no existe');
+  let cr=null;if(o.car!=null){if(typeof o.car!=='object'||!num(o.car.ground))no('datos del vehículo incorrectos');cr={ground:o.car.ground,dx:opt(o.car.dx,0)}}
+  const maxId=G.reduce((m,g)=>Math.max(m,g.id),0);
+  return{gears:G,chains:C,labels:Lb,shapes:S,motorId:ref(o.motorId),outId:ref(o.outId),rpm:Math.max(1,Math.min(10000,opt(o.rpm,60))),dir:o.dir===-1?-1:1,
+    nid:Math.max(maxId+1,Number.isInteger(o.nid)?o.nid:0),ci:Number.isInteger(o.ci)?o.ci:G.length,sim:num(o.sim)&&o.sim>0&&o.sim<=1?o.sim:null,car:cr}}
+function loadDesign(txt,name){let d;try{d=parseDesign(txt)}catch(e){toast(e.message+' No se ha cambiado nada.');return}
+  if(editing)closeEditor(false);setDraw(false);setLabelMode(false);setShapeMode(false);snapshot();
+  ({gears,chains,labels,shapes,motorId,outId,rpm,dir,nid,ci,car}=d);if(d.sim)sim=d.sim;sel=selL=selS=null;changed();fit();dirtyUI=true;
+  toast('Diseño «'+(name||'fichero')+'» abierto.')}
+function openFile(f){if(!f)return;if(f.size>5e6){toast('El fichero es demasiado grande para ser un diseño.');return}
+  const rd=new FileReader();rd.onload=()=>loadDesign(String(rd.result),f.name);rd.onerror=()=>toast('No se ha podido leer el fichero.');rd.readAsText(f)}
+$('openBtn').onclick=()=>$('openFile').click();
+$('openFile').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
+$('saveBtn').onclick=saveFile;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
+st.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+st.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f){e.preventDefault();openFile(f)}});
 let saved=null;try{saved=localStorage.getItem('engranajes-v1')}catch(e){}
 if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];labels=o.labels||[];shapes=o.shapes||[];car=o.car||null;if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
 if(!saved){example('compound');undoStack=[]}
