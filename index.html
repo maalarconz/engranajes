@@ -771,8 +771,8 @@ ro.observe(st);
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
 async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
-function unlockSave(){$('saveBtn').hidden=false;try{sessionStorage.setItem('engranajes-sv','1')}catch(e){}toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S).')}
-try{if(sessionStorage.getItem('engranajes-sv')==='1')$('saveBtn').hidden=false}catch(e){}
+function unlockSave(){$('saveBtn').hidden=false;toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultará al recargar la página.')}
+try{sessionStorage.removeItem('engranajes-sv')}catch(e){}// el desbloqueo no sobrevive a una recarga
 function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car},null,1)}
 async function saveFile(){if($('saveBtn').hidden)return;const txt=designJSON(),d=new Date(),p=n=>String(n).padStart(2,'0');
   const name=`engranajes-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
