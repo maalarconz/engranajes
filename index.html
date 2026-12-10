@@ -113,7 +113,6 @@ select{width:100%}
       <h2>Motor</h2>
       <div class="row"><div class="seg" role="group" aria-label="Dónde va montado el motor"><button id="mFix" title="El motor va anclado al plano, en el eje de la rueda motora">Motor fijo</button><button id="mCar" title="El motor y todo el mecanismo van montados en un chasis con dos neumáticos">Vehículo con chasis</button></div></div>
       <div class="row" id="carRow" style="display:none"><span id="carInfo" style="flex:1;font-size:14px"></span><button class="btn" id="carReset" title="Devolver el vehículo a su posición de partida">Volver al inicio</button></div>
-      <div class="row" id="carRow2" style="display:none"><div class="seg" role="group" aria-label="Rodadura del vehículo"><button id="rTire" title="El vehículo va sobre sus dos neumáticos">Neumáticos</button><button id="rTrack" title="Una oruga envuelve los dos neumáticos: sube escalones más altos y cruza zanjas más cortas que ella">Orugas</button></div></div>
       <div class="row"><label for="rpmR">Velocidad de la rueda motora (rpm)</label>
         <input type="range" id="rpmR" min="1" max="3000" step="1"><input type="number" id="rpmN" min="1" max="10000" step="1"></div>
       <div class="row"><div class="seg" role="group" aria-label="Sentido del motor"><button id="cw">↻ Horario</button><button id="ccw">↺ Antihorario</button></div></div>
@@ -188,6 +187,7 @@ select{width:100%}
         <option value="lock">Triángulo bloqueado</option>
         <option value="car">Vehículo: motor y correa a la rueda trasera</option>
         <option value="carobs">Vehículo con obstáculos (escalón, rampa, zanja…)</option>
+        <option value="cartrk">Vehículo oruga con obstáculos</option>
         <option value="car2">Vehículo: motor engranado con la rueda delantera</option>
       </select></div>
       <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json (también puedes arrastrarlo al lienzo)">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar todo el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
@@ -242,10 +242,12 @@ const KIND_NAME={gear:'Engranaje',pulley:'Polea',friction:'Rueda de fricción',t
 const TCOL='#b0b6bc',TIRE_D=140;
 const cdx=()=>car?car.dx:0;
 /* el chasis se desplaza car.dx, se eleva pose.lift y se inclina pose.a alrededor del eje del neumático trasero (px,py) */
-let pose=null,stuck=null,jx=0,selO=null;const disp=new Map(),TK=10,RT=60;
+let pose=null,stuck=null,jx=0,selO=null;let dpose=null;const TK=10,RT=20;
 function carPt(p){if(!car)return p;const q=pose;let x=p.x,y=p.y;if(q&&q.a){const c=Math.cos(q.a),n=Math.sin(q.a),u=x-q.px,v=y-q.py;x=q.px+u*c-v*n;y=q.py+u*n+v*c}return{x:x+car.dx+jx,y:y-(q?q.lift:0)}}
 function toCar(w){if(!car)return w;const q=pose;let x=w.x-car.dx-jx,y=w.y+(q?q.lift:0);if(q&&q.a){const c=Math.cos(-q.a),n=Math.sin(-q.a),u=x-q.px,v=y-q.py;x=q.px+u*c-v*n;y=q.py+u*n+v*c}return{x,y}}
-const er=g=>R(g)+(car&&car.tracks?TK:0);// radio con el que el neumático (u oruga) pisa el suelo
+let tracksOn=false;// hay oruga si una cadena rodea al menos dos neumáticos
+const trackChain=c=>c.type!=='belt'&&c.m.filter(id=>{const g=byId(id);return g&&isT(g)}).length>=2;
+const er=g=>R(g)+(tracksOn?TK:0);// radio con el que el neumático (u oruga) pisa el suelo
 const FCOL=['#9aa3ab','#c9a13b','#b0b6bc','#a7834f'],PCOL=['#8d99a6','#b9a16a','#a9aeb4','#7f8c99'];
 let newKind='gear';
 const nf=(n,d)=>n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -253,7 +255,7 @@ const fmtRpm=w=>{const a=Math.abs(w);return a>=100?nf(a,0):a>=10?nf(a,1):nf(a,2)
 
 /* ---------- modelo ---------- */
 const P=new Map(),L=new Map();
-function layout(){P.clear();L.clear();
+function layout(){P.clear();L.clear();tracksOn=!!car&&chains.some(trackChain);
   const f=(g,depth)=>{if(P.has(g.id))return P.get(g.id);const pa=g.parent!=null?byId(g.parent):null;let p,l;
     if(!pa||depth>200){if(isT(g)&&car)g.y=car.ground-er(g);p={x:g.x,y:g.y};l=g.l0||0}else{const q=f(pa,depth+1),pl=L.get(pa.id);
       if(g.rel==='axle'){p={x:q.x,y:q.y};l=pl+1}else{const d=touchDist(pa,g);p={x:q.x+d*Math.cos(g.th),y:q.y+d*Math.sin(g.th)};l=pl}}
@@ -390,9 +392,10 @@ function example(k){snapshot();car=null;chains=[];gears=[];labels=[];shapes=[];s
   if(k==='lock'){const a=addGear({z:24,x:-60,y:40});addGear({z:24,parent:a.id,rel:'mesh',th:0});const c=addGear({z:24,parent:a.id,rel:'mesh',th:-Math.PI/3});motorId=a.id;outId=c.id}
   if(k==='car'){car={ground:120,dx:0};const t1=addGear({kind:'tire',d:TIRE_D,x:-160,y:50,color:TCOL});addGear({kind:'tire',d:TIRE_D,x:160,y:50,color:TCOL});
     const a=addGear({kind:'pulley',d:50,x:40,y:-110,color:PCOL[0]});const b=addGear({kind:'pulley',d:100,parent:t1.id,rel:'axle',color:PCOL[1]});chains.push({id:1,type:'belt',m:[a.id,b.id]});motorId=a.id;outId=t1.id;rpm=120}
-  if(k==='carobs'){car={ground:120,dx:0,tracks:false,obst:[{id:1,type:'step',x:300,w:140,h:20},{id:2,type:'ramp',x:640,w:200,h:50},{id:3,type:'ditch',x:1260,w:80,h:120},{id:4,type:'step',x:1600,w:160,h:45}]};
+  if(k==='carobs'){car={ground:120,dx:0,obst:[{id:1,type:'step',x:300,w:140,h:20},{id:2,type:'ramp',x:640,w:200,h:50},{id:3,type:'ditch',x:1260,w:80,h:120},{id:4,type:'step',x:1600,w:160,h:45}]};
     const t1=addGear({kind:'tire',d:TIRE_D,x:-160,y:50,color:TCOL});addGear({kind:'tire',d:TIRE_D,x:160,y:50,color:TCOL});
     const a=addGear({kind:'pulley',d:50,x:40,y:-110,color:PCOL[0]});const b=addGear({kind:'pulley',d:100,parent:t1.id,rel:'axle',color:PCOL[1]});chains.push({id:1,type:'belt',m:[a.id,b.id]});motorId=a.id;outId=t1.id;rpm=120}
+  if(k==='cartrk'){example('carobs');undoStack.pop();const ts=gears.filter(isT);chains.push({id:2,type:'chain',m:ts.map(t=>t.id)});changed();fit();return}
   if(k==='car2'){car={ground:120,dx:0};addGear({kind:'tire',d:TIRE_D,x:-170,y:50,color:TCOL});const t2=addGear({kind:'tire',d:TIRE_D,x:170,y:50,color:TCOL});
     const b=addGear({z:40,parent:t2.id,rel:'axle'});const a=addGear({z:16,parent:b.id,rel:'mesh',th:-2.2});motorId=a.id;outId=t2.id;rpm=150}
   changed();fit()}
@@ -418,29 +421,43 @@ function terr(x,fill){let v=0,dep=0;for(const o of car.obst||[]){const a=o.x,b=a
     v=Math.max(v,y)}
   return v>0?v:dep?-dep:0}
 // altura a la que queda el centro de una rueda de radio r apoyada sobre el terreno en x
-function sup(xc,r,fill){let m=-1e9;const f=x=>{const d=x-xc;if(Math.abs(d)>r)return;m=Math.max(m,terr(x,fill)+Math.sqrt(r*r-d*d))};
+function sup(xc,r){let m=-1e9;const f=x=>{const d=x-xc;if(Math.abs(d)>r)return;m=Math.max(m,terr(x)+Math.sqrt(r*r-d*d))};
   for(let x=xc-r;x<xc+r;x+=2)f(x);f(xc+r);
   for(const o of car.obst||[]){const a=o.x,b=a+oSpan(o);if(b<xc-r||a>xc+r)continue;for(const e of o.type==='ramp'?[a,a+o.w,a+o.w+RT,b]:[a,b])for(const k of[-1e-6,0,1e-6])f(e+k)}
   return m}
 function carTires(){return gears.filter(isT).sort((a,b)=>P.get(a.id).x-P.get(b.id).x)}
-function poseAt(dx){const ts=carTires();if(!ts.length)return null;const tL=ts[0],tR=ts[ts.length-1],xL=P.get(tL.id).x,xR=P.get(tR.id).x,wb=xR-xL,fill=car.tracks?wb*0.9:0;
-  let hL=sup(xL+dx,er(tL),fill),hR=tR===tL?hL:sup(xR+dx,er(tR),fill);
-  if(car.tracks&&wb>1){let up=0;for(let x=xL;x<=xR;x+=4){const t=(x-xL)/wb,bot=hL+(hR-hL)*t-(er(tL)+(er(tR)-er(tL))*t);up=Math.max(up,terr(x+dx,fill)-bot)}hL+=up;hR+=up}// la oruga apoya en todo su tramo inferior
-  return{tL,tR,xL,xR,wb,hL,hR}}
+/* el chasis es un sólido rígido: para cada inclinación th (alrededor del eje trasero) se calcula la altura H mínima para no
+   atravesar el terreno (ruedas, bajos del chasis u oruga) y se elige la postura con el centro de gravedad más bajo */
+function poseSolve(dx){const ts=carTires();if(!ts.length)return null;const tL=ts[0],tR=ts[ts.length-1],pL=P.get(tL.id),pR=P.get(tR.id),xL=pL.x,yL=pL.y,wb=pR.x-xL,vR=yL-pR.y,rL=er(tL),rR=er(tR),two=tR!==tL&&wb>1;
+  const pts=[];if(two){if(tracksOn){for(let u=0;u<=wb;u+=5){const t=u/wb;pts.push([u,vR*t-(rL+(rR-rL)*t)])}}else{const m=Math.min(rL,rR)*0.3;for(let u=m;u<=wb-m;u+=5)pts.push([u,vR*u/wb-6])}}
+  const b=carBox(),com=b?[(b.x0+b.x1)/2-xL,yL-((b.y0+b.y1)/2+b.ax)/2]:[wb/2,0];
+  const ev=th=>{const c=Math.cos(th),n=Math.sin(th),X=(u,v)=>xL+dx+u*c-v*n,V=(u,v)=>u*n+v*c;let H=sup(X(0,0),rL);
+    if(two)H=Math.max(H,sup(X(wb,vR),rR)-V(wb,vR));for(const[u,v]of pts)H=Math.max(H,terr(X(u,v))-V(u,v));
+    return{th,H,E:H+V(com[0],com[1])}};
+  let best=ev(0);if(two){for(let k=-24;k<=24;k++){if(!k)continue;const r=ev(k*Math.PI/96);if(r.E<best.E-1e-6)best=r}
+    for(let st=Math.PI/192;st>1e-3;st/=2)for(const d of[-st,st]){const r=ev(best.th+d);if(r.E<best.E-1e-6)best=r}}
+  return{...best,ev,tL,tR,xL,yL,wb,vR,rL,rR,pts,two}}
+// qué toca el suelo en una postura: cada rueda y los bajos del chasis (o la oruga)
+function contacts(T){const c=Math.cos(T.th),n=Math.sin(T.th),X=(u,v)=>T.xL+car.dx+u*c-v*n,V=(u,v)=>u*n+v*c,ws=[[T.tL,0,0,T.rL]];if(T.two)ws.push([T.tR,T.wb,T.vR,T.rR]);
+  const wh=ws.map(([t,u,v,r])=>{const x=X(u,v),hc=T.H+V(u,v);return{t,x,r,touch:hc-sup(x,r)<1.5,low:hc<r-5}});
+  let belly=null;for(const[u,v]of T.pts){const x=X(u,v);if(T.H+V(u,v)-terr(x)<1.5){belly=x;break}}return{wh,belly}}
+const driven=t=>t.id===motorId||(W.has(t.id)&&BP.has(t.id)&&BP.get(t.id).rel!=='ground');
 // ángulo máximo que puede remontar: el de las orugas es mayor, y la velocidad da algo de impulso
-function climbMax(){return(car.tracks?62:45)*Math.PI/180+Math.min(15,Math.abs(carSpeed())/1000*15)*Math.PI/180}
-function moveCheck(d0,d1){const A=poseAt(d0),B=poseAt(d1);if(!A||!B)return null;const ds=Math.abs(d1-d0),tm=Math.tan(climbMax());
-  for(const k of d1>d0?['R','L']:['L','R']){if(B['h'+k]-A['h'+k]>tm*ds+0.05){const t=B['t'+k];return{why:'climb',x:B['x'+k]+d1,r:er(t)}}}
-  if(!car.tracks&&B.wb>1){const m=Math.min(er(B.tL),er(B.tR))*0.3;for(let x=B.xL+m;x<=B.xR-m;x+=4){const t=(x-B.xL)/B.wb;if(terr(x+d1,0)>B.hL+(B.hR-B.hL)*t-12){for(const k of['L','R'])if(B['h'+k]<er(B['t'+k])-5)return{why:'climb',x:B['x'+k]+d1,r:er(B['t'+k])};return{why:'belly',x:x+d1,r:20}}}}
+function climbMax(){return(tracksOn?62:45)*Math.PI/180+Math.min(15,Math.abs(carSpeed())/1000*15)*Math.PI/180}
+// avanza el chasis ds mm (en pasos cortos) salvo que una rueda apoyada no pueda remontar lo que tiene delante
+function driveCar(step){const T=poseSolve(car.dx);if(!T){car.dx+=step;return null}const C=contacts(T);
+  if(!tracksOn&&C.belly!=null&&!C.wh.some(w=>w.touch&&driven(w.t))){const lw=C.wh.find(w=>w.low);return lw?{why:'climb',x:lw.x,r:lw.r}:{why:'belly',x:C.belly,r:20}}
+  const n=Math.max(1,Math.ceil(Math.abs(step)/3)),ds=step/n,tm=Math.tan(climbMax()),x0=car.dx;
+  for(let k=0;k<n;k++){for(const w of C.wh){if(!w.touch)continue;const x=w.x+car.dx-x0;if(sup(x+ds,w.r)-sup(x,w.r)>tm*Math.abs(ds)+0.05)return{why:'climb',x:x+ds,r:w.r}}car.dx+=ds}
   return null}
-function stuckMsg(st){if(!st)return'';const os=(car.obst||[]).filter(o=>o.x-st.r-6<=st.x&&o.x+oSpan(o)+st.r+6>=st.x),o=os.sort((a,b)=>b.h-a.h)[0],rod=car.tracks?'estas orugas':'estas ruedas';
-  if(st.why==='belly')return'¡Varado! '+(o?OART[o.type]+' '+ONAME[o.type]+' toca':'El terreno toca')+' los bajos del chasis entre las ruedas. Acerca las ruedas, ponlas más grandes o usa orugas.';
+function stuckMsg(st){if(!st)return'';const os=(car.obst||[]).filter(o=>o.x-st.r-6<=st.x&&o.x+oSpan(o)+st.r+6>=st.x),o=os.sort((a,b)=>b.h-a.h)[0],rod=tracksOn?'estas orugas':'estas ruedas',oru=tracksOn?'':' u orugas (rodea los dos neumáticos con una cadena)';
+  if(st.why==='belly')return'¡Varado! '+(o?OART[o.type]+' '+ONAME[o.type]+' toca':'El terreno toca')+' los bajos del chasis y la rueda motriz no apoya en el suelo. Acerca las ruedas, ponlas más grandes'+(oru?' o ponle orugas (rodea los dos neumáticos con una cadena)':'')+'.';
   if(!o)return'¡Atascado! El terreno es demasiado empinado para '+rod+'.';
-  if(o.type==='ditch')return'¡Atascado en la zanja! Una rueda ha caído dentro y no puede salir. Usa ruedas más grandes que la zanja ('+o.w+' mm) u orugas más largas que ella.';
-  if(o.type==='ramp')return'¡Atascado! La rampa ('+nf(Math.atan(o.h/o.w)*180/Math.PI,0)+'°) es demasiado empinada para '+rod+' (máx. '+nf(climbMax()*180/Math.PI,0)+'°). Prueba con orugas, más velocidad o una rampa más larga.';
-  return'¡Atascado! '+OART[o.type]+' '+ONAME[o.type]+' de '+o.h+' mm es demasiado alt'+(o.type==='step'?'o':'a')+' para '+rod+'. Prueba con ruedas más grandes, más velocidad u orugas.'}
+  if(o.type==='ditch')return'¡Atascado en la zanja! Una rueda ha caído dentro y no puede salir. Usa ruedas más grandes que la zanja ('+o.w+' mm)'+(tracksOn?' u orugas más largas':oru)+'.';
+  if(o.type==='ramp')return'¡Atascado! La rampa ('+nf(Math.atan(o.h/o.w)*180/Math.PI,0)+'°) es demasiado empinada para '+rod+' (máx. '+nf(climbMax()*180/Math.PI,0)+'°). Prueba con más velocidad'+oru+' o una rampa más larga.';
+  return'¡Atascado! '+OART[o.type]+' '+ONAME[o.type]+' de '+o.h+' mm es demasiado alt'+(o.type==='step'?'o':'a')+' para '+rod+'. Prueba con ruedas más grandes, más velocidad'+oru+'.'}
 function capText(){const ts=carTires();if(!ts.length)return'';const r=Math.min(...ts.map(er)),a=climbMax();
-  return'Con esta rodadura y esta velocidad puede subir escalones de hasta ~'+nf(r*(1-Math.cos(a)),0)+' mm y rampas de hasta '+nf(a*180/Math.PI,0)+'°'+(car.tracks?'; cruza zanjas de menos de ~'+nf((ts.length>1?P.get(ts[ts.length-1].id).x-P.get(ts[0].id).x:0)*0.9,0)+' mm.':'.')+' Arrastra los obstáculos por el suelo; toca uno para cambiar su tamaño.'}
+  return'Con esta rodadura y esta velocidad puede subir escalones de hasta ~'+nf(r*(1-Math.cos(a)),0)+' mm y rampas de hasta '+nf(a*180/Math.PI,0)+'°'+(tracksOn?'; con la oruga cruza zanjas más cortas que ella (~'+nf(ts.length>1?P.get(ts[ts.length-1].id).x-P.get(ts[0].id).x:0,0)+' mm).':'. Rodea los dos neumáticos con una cadena (✎ Dibujar) para ponerle orugas.')+' Arrastra los obstáculos por el suelo; toca uno para cambiar su tamaño.'}
 function addObst(type){if(!car)return;layout();const ts=carTires(),v=carSpeed(),D={step:[120,40],ramp:[180,60],rock:[90,45],ditch:[100,120]}[type];
   const o={id:(car.obst||[]).reduce((m,x)=>Math.max(m,x.id),0)+1,type,w:D[0],h:D[1],x:0};
   if(ts.length){const xs=ts.map(t=>P.get(t.id).x+car.dx);o.x=v<0?Math.min(...xs)-er(ts[0])-150-oSpan(o):Math.max(...xs)+er(ts[0])+150}else o.x=(cw/2-view.x)/view.s;
@@ -448,9 +465,11 @@ function addObst(type){if(!car)return;layout();const ts=carTires(),v=carSpeed(),
 function removeObst(o){if(!o)return;snapshot();car.obst=car.obst.filter(x=>x!==o);if(selO===o.id)selO=null;changed()}
 function hitObst(w){if(!car)return null;for(const o of[...(car.obst||[])].reverse()){const a=o.x,b=a+oSpan(o);if(w.x<a||w.x>b)continue;
     if(o.type==='ditch'?w.y>=car.ground-6&&w.y<=car.ground+o.h:w.y<=car.ground+4&&w.y>=car.ground-Math.max(o.h,14))return o}return null}
-function updatePose(dt){pose=null;if(!car)return;const T=poseAt(car.dx);if(!T)return;const fall=dt*(300+2500*sim);
-  for(const k of['L','R']){const id=T['t'+k].id,tg=T['h'+k];let c=disp.get(id);c=c==null||tg>=c?tg:Math.max(tg,c-fall);disp.set(id,c)}
-  const lL=disp.get(T.tL.id)-er(T.tL),lR=disp.get(T.tR.id)-er(T.tR);pose={lift:lL,a:T.wb>1?-Math.atan2(lR-lL,T.wb):0,px:T.xL,py:P.get(T.tL.id).y}}
+function updatePose(dt){pose=null;if(!car)return;const T=poseSolve(car.dx);if(!T){dpose=null;return}
+  // el chasis bascula hacia su postura de equilibrio y cae con algo de retraso (gravedad), sin atravesar el terreno
+  let th=dpose?dpose.th:T.th;const rate=dt*(1+5*sim);th+=Math.max(-rate,Math.min(rate,T.th-th));
+  const Hq=T.ev(th).H,H=!dpose||Hq>=dpose.H?Hq:Math.max(Hq,dpose.H-dt*(300+2500*sim));dpose={th,H};
+  pose={lift:H-T.rL,a:-th,px:T.xL,py:T.yL}}
 function drawObst(gy,ink,out){const s=view.s,X=x=>x*s+view.x;ctx.lineJoin='round';
   for(const o of car.obst||[]){const a=X(o.x),b=X(o.x+oSpan(o)),H=o.h*s,on=o.id===selO;ctx.beginPath();
     if(o.type==='ditch'){ctx.fillStyle=css('--paper');ctx.fillRect(a,gy-2,b-a,H+3);{const gr=ctx.createLinearGradient(0,gy,0,gy+H);gr.addColorStop(0,'rgba(55,40,28,.75)');gr.addColorStop(1,'rgba(55,40,28,.45)');ctx.fillStyle=gr;ctx.fillRect(a,gy,b-a,H)}
@@ -463,7 +482,7 @@ function drawObst(gy,ink,out){const s=view.s,X=x=>x*s+view.x;ctx.lineJoin='round
     ctx.strokeStyle=on?out:ink;ctx.globalAlpha=on?1:.7;ctx.lineWidth=on?3:1.5;ctx.stroke();ctx.globalAlpha=1;
     if(on){const t=ONAME[o.type][0].toUpperCase()+ONAME[o.type].slice(1)+' · '+(o.type==='ramp'?o.h+' mm, '+nf(Math.atan(o.h/o.w)*180/Math.PI,0)+'°':o.h+' × '+o.w+' mm');ctx.font='600 12px Barlow, sans-serif';
       const tw=ctx.measureText(t).width+14,ty=o.type==='ditch'?gy+H+16:gy-H-16;ctx.fillStyle=out;ctx.beginPath();ctx.roundRect((a+b)/2-tw/2,ty-11,tw,22,6);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,(a+b)/2,ty+1)}}}
-function drawTracks(){const ts=carTires();if(!ts.length)return;const pts=[];for(const t of ts){const p=P.get(t.id),r=R(t)+TK/2;for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:t.id})}}
+function drawTracks(c){const ms=c.m.map(byId).filter(Boolean),ts=ms.filter(isT);if(ts.length<2)return;const pts=[];for(const t of ms){const p=P.get(t.id),r=R(t)+(isT(t)?TK/2:0);for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:t.id})}}
   const h=hull(pts);let len=0;for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];len+=Math.hypot(b.x-a.x,b.y-a.y)}
   let sign=1;const e0=ts[0].id,c0=P.get(e0);for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];if(a.id===e0&&b.id===e0){sign=((a.x-c0.x)*(b.y-a.y)-(a.y-c0.y)*(b.x-a.x))>0?1:-1;break}}
   const s0=ANG.has(e0)?sign*ANG.get(e0)*(R(ts[0])+TK/2):0,n=Math.max(8,Math.round(len/14)),per=len/n;
@@ -540,7 +559,7 @@ function css(v){const k=(document.documentElement.dataset.theme||'')+matchMedia(
   if(k!==colKey){colCache.clear();colKey=k}if(!colCache.has(v)){probe.style.color='var('+v+')';colCache.set(v,getComputedStyle(probe).color)}return colCache.get(v)}
 let drag=null,preview=null,drawMode=false,stroke=[];
 const HINT_MOVE=$('hint').textContent,HINT_DRAW='Dibuja la silueta de una rueda: un círculo (los dientes salen de su tamaño) o una rueda con sus dientes (se cuentan); si eliges Polea o Fricción en el panel, el círculo será una polea o una rueda de fricción. Trázala junto a otra para engranarla, o sobre su centro para el mismo eje. Rodea dos o más engranajes para unirlos con cadena, o dos o más poleas para unirlas con correa.';
-const HINT_CAR='Modo vehículo: todo el mecanismo va montado en el chasis. Conecta la rueda motora con un neumático (correa o cadena hasta una rueda montada en su eje, un engranaje en su eje o una rueda de fricción que lo toque) y el chasis avanzará o retrocederá según el sentido de giro. Los neumáticos solo se arrastran en horizontal. En el panel Obstáculos puedes poner escalones, rampas, rocas y zanjas y arrastrarlos por el suelo. Fondo: arrastrar para moverte, rueda para zoom.';
+const HINT_CAR='Modo vehículo: todo el mecanismo va montado en el chasis. Conecta la rueda motora con un neumático (correa o cadena hasta una rueda montada en su eje, un engranaje en su eje o una rueda de fricción que lo toque) y el chasis avanzará o retrocederá según el sentido de giro. Los neumáticos solo se arrastran en horizontal. Rodea los dos neumáticos con una cadena (✎ Dibujar) para convertirla en oruga. En el panel Obstáculos puedes poner escalones, rampas, rocas y zanjas y arrastrarlos por el suelo. Fondo: arrastrar para moverte, rueda para zoom.';
 function modeHint(){const t=drawMode?HINT_DRAW:labelMode?HINT_LABEL:shapeMode?HINT_SHAPE:car?HINT_CAR:HINT_MOVE;if($('hint').textContent!==t)$('hint').textContent=t}
 function setDraw(on){if(on){setLabelMode(false);setShapeMode(false)}drawMode=on;$('drawBtn').setAttribute('aria-pressed',on);st.classList.toggle('drawing',on);modeHint()}
 const HINT_LABEL='Toca cualquier punto del lienzo para colocar una etiqueta y escribe su texto (Intro para terminar, Esc para cancelar). Después puedes arrastrarla, editarla con doble clic o borrarla con Supr.';
@@ -578,6 +597,7 @@ function enclosedGears(raw){if(raw.length<10)return[];let x0=1e9,y0=1e9,x1=-1e9,
 function finishStroke(raw){raw=raw.map(toCar);const enc=enclosedGears(raw);if(enc.err){toast(enc.err);return}
   if(enc.length>=2){snapshot();const id=chains.reduce((m,c)=>Math.max(m,c.id),0)+1,belt=enc.kind==='pulley',nm=belt?'Correa':'Cadena';
     chains.push({id,type:belt?'belt':'chain',m:enc.map(g=>g.id)});changed();
+    if(car&&trackChain(chains[chains.length-1])){dpose=null;toast('Oruga creada: la cadena envuelve los neumáticos y el vehículo apoya en toda su longitud.');return}
     const eng=CG.get(id).eng;toast(nm+' creada uniendo las ruedas '+eng.join(', ')+(eng.length<enc.length?' (las que quedan dentro no la tocan)':'')+(belt&&eng.length===2?'. Puedes cruzarla desde el panel.':''));return}
   const a=analyse(raw);if(a.err){toast(a.err);return}
   const pul=!a.counted&&newKind!=='gear',dd0=Math.max(20,Math.min(600,Math.round(2*a.r/5)*5)),spec=pul?{kind:newKind,d:dd0,color:(newKind==='friction'?FCOL:PCOL)[ci%4]}:{kind:'gear',z:a.z};
@@ -658,8 +678,8 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     ctx.restore();
     const ring=(col,dash)=>{ctx.beginPath();ctx.arc(p.x,p.y,OR(g)+6/view.s,0,TAU);ctx.setLineDash(dash.map(d=>d/view.s));ctx.strokeStyle=col;ctx.lineWidth=2.5/view.s;ctx.stroke();ctx.setLineDash([])};
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
-  for(const c of chains){const geo=CG.get(c.id);if(c.type==='belt'?geo&&geo.eng.some(id=>L.get(id)===lay):chainLayer(c)===lay)drawChain(c,lay)}}
-  if(car&&car.tracks)drawTracks();
+  for(const c of chains){if(car&&trackChain(c))continue;const geo=CG.get(c.id);if(c.type==='belt'?geo&&geo.eng.some(id=>L.get(id)===lay):chainLayer(c)===lay)drawChain(c,lay)}}
+  if(car)for(const c of chains)if(trackChain(c))drawTracks(c);
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
   ctx.restore();
   if(stroke.length>1){ctx.beginPath();ctx.moveTo(stroke[0].x,stroke[0].y);for(const p of stroke)ctx.lineTo(p.x,p.y);
@@ -744,8 +764,8 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
     const steps=[],NM={mesh:'',fric:', fricción',chain:', cadena',belt:', correa',xbelt:', correa cruzada',ground:', por el suelo'},ds=g=>'Ø'+nf(2*OR(g),0);let v=o.id;while(BP.has(v)){const{u,rel}=BP.get(v);if(rel==='fric')steps.unshift('('+ds(byId(v))+'/'+ds(byId(u))+NM[rel]+')');else if(rel!=='axle')steps.unshift('('+size(byId(v))+'/'+size(byId(u))+NM[rel]+')');v=u}
     $('chain').textContent=steps.length?'i = '+steps.join(' · ')+' = '+nf(i,3)+'. Engranajes: dientes; poleas y fricción: diámetros. Cadena y correa abierta conservan el sentido; engrane, fricción y correa cruzada lo invierten.':'La salida es la propia rueda motora.'}
   const g=sel!=null&&byId(sel);$('selEmpty').style.display=g?'none':'block';$('selBody').style.display=g?'block':'none';
-  $('mFix').setAttribute('aria-pressed',!car);$('mCar').setAttribute('aria-pressed',!!car);$('carRow').style.display=car?'flex':'none';$('carRow2').style.display=car?'flex':'none';$('obsCard').hidden=!car;
-  if(car){$('rTire').setAttribute('aria-pressed',!car.tracks);$('rTrack').setAttribute('aria-pressed',!!car.tracks);$('obsCap').textContent=capText();const ob=obsById(selO);$('obsSel').style.display=ob?'block':'none';
+  $('mFix').setAttribute('aria-pressed',!car);$('mCar').setAttribute('aria-pressed',!!car);$('carRow').style.display=car?'flex':'none';$('obsCard').hidden=!car;
+  if(car){$('obsCap').textContent=capText();const ob=obsById(selO);$('obsSel').style.display=ob?'block':'none';
     if(ob){const rp=ob.type==='ramp';$('oHL').textContent=ONAME[ob.type][0].toUpperCase()+ONAME[ob.type].slice(1)+': '+(ob.type==='ditch'?'profundidad':'altura')+' (mm)';$('oWL').textContent=rp?'Longitud de la subida (mm): marca la inclinación':'Anchura (mm)';
       for(const[i,v]of[['oH',ob.h],['oHN',ob.h],['oW',ob.w],['oWN',ob.w]])if(document.activeElement!==$(i))$(i).value=v;$('oInfo').textContent=rp?'Inclinación: '+nf(Math.atan(ob.h/ob.w)*180/Math.PI,0)+'°':''}}modeHint();
   if(car){const v=carSpeed(),ms=Math.abs(v)/1000;$('carInfo').textContent=!m?'Elige la rueda motora del chasis (Hacer motor).':locked?'Bloqueado: el vehículo no puede moverse.':!v?'Parado: el giro del motor no llega a ningún neumático.':(v>0?'Avanza → a la derecha':'Retrocede ← a la izquierda')+' a '+nf(ms,ms>=1?2:3)+' m/s ('+nf(ms*3.6,2)+' km/h)'}
@@ -873,8 +893,7 @@ $('labTxt').onchange=e=>{const l=labById(selL);if(!l)return;const v=e.target.val
 $('posX').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,v,r.dy);dirtyUI=true};
 $('posY').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,r.dx,-v);dirtyUI=true};
 $('mFix').onclick=()=>setCarMode(false);$('mCar').onclick=()=>setCarMode(true);
-$('carReset').onclick=()=>{if(car){car.dx=0;stuck=null;disp.clear();dirtySave=true;dirtyUI=true;fit()}};
-const setTracks=on=>{if(!car||!!car.tracks===on)return;snapshot();car.tracks=on;disp.clear();changed()};$('rTire').onclick=()=>setTracks(false);$('rTrack').onclick=()=>setTracks(true);
+$('carReset').onclick=()=>{if(car){car.dx=0;stuck=null;dpose=null;dirtySave=true;dirtyUI=true;fit()}};
 for(const[b,t]of[['oStep','step'],['oRamp','ramp'],['oRock','rock'],['oDitch','ditch']])$(b).onclick=()=>addObst(t);
 $('oDel').onclick=()=>removeObst(obsById(selO));
 {const setO=(k,v,lo,hi)=>{const o=obsById(selO);if(!o)return;o[k]=Math.max(lo,Math.min(hi,Math.round(+v||lo)));dirtySave=true;dirtyUI=true};
@@ -920,7 +939,7 @@ function parseDesign(txt){let o;try{o=JSON.parse(txt)}catch(e){throw Error('El f
   const S=(o.shapes==null?[]:Array.isArray(o.shapes)?o.shapes:no('lista de formas incorrecta')).map((s,i)=>{if(!s||!Array.isArray(s.pts)||s.pts.length<3||s.pts.length>2000||s.pts.some(p=>!p||!num(p.x)||!num(p.y)))no('forma incorrecta');
     return{id:Number.isInteger(s.id)?s.id:i+1,pts:s.pts.map(p=>({x:p.x,y:p.y}))}});
   const ref=v=>v==null?null:ids.has(v)?v:no('motor o salida en una rueda que no existe');
-  let cr=null;if(o.car!=null){if(typeof o.car!=='object'||!num(o.car.ground))no('datos del vehículo incorrectos');cr={ground:o.car.ground,dx:opt(o.car.dx,0),tracks:!!o.car.tracks,obst:(o.car.obst==null?[]:Array.isArray(o.car.obst)?o.car.obst:no('lista de obstáculos incorrecta')).map((b,i)=>{
+  let cr=null;if(o.car!=null){if(typeof o.car!=='object'||!num(o.car.ground))no('datos del vehículo incorrectos');cr={ground:o.car.ground,dx:opt(o.car.dx,0),obst:(o.car.obst==null?[]:Array.isArray(o.car.obst)?o.car.obst:no('lista de obstáculos incorrecta')).map((b,i)=>{
     if(!b||!['step','ramp','rock','ditch'].includes(b.type)||!num(b.x)||!num(b.w)||!num(b.h)||b.w<=0||b.h<=0||b.w>5000||b.h>5000)no('obstáculo incorrecto');return{id:Number.isInteger(b.id)?b.id:i+1,type:b.type,x:b.x,w:b.w,h:b.h}})}}
   const maxId=G.reduce((m,g)=>Math.max(m,g.id),0);
   return{gears:G,chains:C,labels:Lb,shapes:S,motorId:ref(o.motorId),outId:ref(o.outId),rpm:Math.max(1,Math.min(10000,opt(o.rpm,60))),dir:o.dir===-1?-1:1,
@@ -944,8 +963,7 @@ let last=performance.now(),saveT=0;
 function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
   if(playing&&!locked&&motorId!=null&&byId(motorId))A+=dir*rpm*TAU/60*sim*dt;
   const st0=stuck&&stuck.why+stuck.x;
-  if(playing&&car){const v=carSpeed();if(!v)stuck=null;if(v){const step=v*sim*dt,n=Math.max(1,Math.ceil(Math.abs(step)/3)),ds=step/n;stuck=null;
-      for(let k=0;k<n;k++){const r=moveCheck(car.dx,car.dx+ds);if(r){stuck=r;break}car.dx+=ds}dirtySave=true;
+  if(playing&&car){const v=carSpeed();if(!v)stuck=null;if(v){const step=v*sim*dt,n=Math.max(1,Math.ceil(Math.abs(step)/3)),ds=step/n;stuck=driveCar(step);dirtySave=true;
     // la cámara acompaña al vehículo cuando se acerca al borde
     const b=!drag&&carBox();if(b&&cw){const c=((b.x0+b.x1)/2+car.dx)*view.s+view.x,hw=((b.x1-b.x0)/2+TIRE_D/2)*view.s+30;let lo=Math.max(cw*0.1,hw),hi=Math.min(cw*0.9,cw-hw);if(lo>hi)lo=hi=cw/2;if(c>hi)view.x-=c-hi;else if(c<lo)view.x+=lo-c}}}
   if(!car||!playing)stuck=null;jx=stuck?Math.sin(t/22)*1.6:0;if((stuck&&stuck.why+stuck.x)!==st0)dirtyUI=true;updatePose(dt);
