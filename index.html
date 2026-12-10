@@ -53,6 +53,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <div class="warn" id="warn"></div>
     <div class="toast" id="toast" role="status"></div>
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
+    <input type="text" class="labed" id="dimEd" inputmode="decimal" size="7" aria-label="Valor de la cota en mm" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
@@ -61,7 +62,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
     </div>
-    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla (o ponerla en contacto, si es de fricción), o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano, y con Aa Etiqueta escribir notas en cualquier punto del plano. Al tocar o arrastrar una rueda verás sus cotas horizontal y vertical respecto al eje motor (↔ Cotas para ocultarlas). Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
+    <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint">Arrastra una rueda junto a otra para engranarla (o ponerla en contacto, si es de fricción), o sobre su centro para montarla en el mismo eje. Con ✎ Dibujar puedes trazar una rueda a mano, y con Aa Etiqueta escribir notas en cualquier punto del plano. Al tocar o arrastrar una rueda verás sus cotas horizontal y vertical respecto al eje motor; toca el valor de una cota para escribir la medida exacta (↔ Cotas para ocultarlas). Una rueda engranada gira alrededor de su compañera; aléjala para soltarla. Fondo: arrastrar para moverte, rueda para zoom.</span></div>
   </section>
 
 <style>
@@ -121,6 +122,9 @@ select{width:100%}
       <div id="selBody">
         <div class="row"><label for="zR" id="zLbl">Número de dientes (Z)</label>
           <input type="range" id="zR" min="6" max="120" step="1"><input type="number" id="zN" min="6" max="200" step="1"></div>
+        <div class="row" id="posRow"><label for="posX">Posición del eje respecto al motor (mm): X hacia la derecha, Y hacia arriba</label>
+          <span>X</span><input type="text" inputmode="decimal" id="posX" aria-label="Distancia horizontal al eje motor en mm" style="flex:1">
+          <span>Y</span><input type="text" inputmode="decimal" id="posY" aria-label="Distancia vertical al eje motor en mm" style="flex:1"></div>
         <div class="grid2">
           <button class="btn motor" id="bMotor">Hacer motor</button>
           <button class="btn out" id="bOut">Marcar salida</button>
@@ -466,13 +470,13 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
 /* ---------- cotas eje motor → rueda seleccionada (en pantalla) ---------- */
 let showDims=true;try{showDims=localStorage.getItem('engranajes-cotas')!=='0'}catch(e){}
 const fmtMm=v=>{const r=Math.round(v*10)/10;return nf(r,Number.isInteger(r)?0:1)+' mm'};
-function drawDims(ink,paper){if(!showDims)return;const m=motorId!=null&&byId(motorId),g=sel!=null&&byId(sel);if(!m||!g||g===m)return;
+function drawDims(ink,paper){dimHits=[];if(!showDims)return;const m=motorId!=null&&byId(motorId),g=sel!=null&&byId(sel);if(!m||!g||g===m)return;
   const pm=P.get(m.id),pg=P.get(g.id);if(!pm||!pg)return;const dx=pg.x-pm.x,dy=pg.y-pm.y;
   const S=p=>({x:p.x*view.s+view.x,y:p.y*view.s+view.y}),a=S(pm),b=S(pg),ra=OR(m)*view.s,rb=OR(g)*view.s,GAP=26,OV=7,AH=9;
   ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=1;ctx.font='600 13px Barlow, sans-serif';
   const arrow=(x,y,ang)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-AH*Math.cos(ang)+3*Math.sin(ang),y-AH*Math.sin(ang)-3*Math.cos(ang));ctx.lineTo(x-AH*Math.cos(ang)-3*Math.sin(ang),y-AH*Math.sin(ang)+3*Math.cos(ang));ctx.closePath();ctx.fill()};
   const line=(x0,y0,x1,y1)=>{ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke()};
-  const tag=(txt,x,y,rot)=>{ctx.save();ctx.translate(x,y);ctx.rotate(rot);const w=ctx.measureText(txt).width+8;ctx.fillStyle=paper;ctx.globalAlpha=.9;ctx.fillRect(-w/2,-9,w,18);ctx.globalAlpha=1;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,0,1);ctx.restore()};
+  const tag=(txt,x,y,rot,axis)=>{const w0=ctx.measureText(txt).width+8;dimHits.push(rot?{axis,x:x-12,y:y-w0/2-4,w:24,h:w0+8,cx:x,cy:y}:{axis,x:x-w0/2-4,y:y-12,w:w0+8,h:24,cx:x,cy:y});ctx.save();ctx.translate(x,y);ctx.rotate(rot);const w=w0;ctx.fillStyle=paper;ctx.globalAlpha=.9;ctx.fillRect(-w/2,-9,w,18);ctx.globalAlpha=1;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,0,1);ctx.restore()};
   const ext=()=>{ctx.globalAlpha=.55;ctx.setLineDash([10,3,2,3])},solid=()=>{ctx.globalAlpha=1;ctx.setLineDash([])};
   // cota horizontal: debajo de las dos ruedas (o encima si no cabe)
   const hb=document.querySelector('.stage .hint'),yMax=(hb?hb.offsetTop:ch)-14,yMin=66;// sin tapar la ayuda ni los botones
@@ -480,14 +484,30 @@ function drawDims(ink,paper){if(!showDims)return;const m=motorId!=null&&byId(mot
     const sg=Math.sign(y-a.y)||1;ext();line(a.x,a.y,a.x,y+sg*OV);line(b.x,b.y,b.x,y+(Math.sign(y-b.y)||1)*OV);solid();
     const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x);line(x0,y,x1,y);
     if(x1-x0>2.5*AH){arrow(x0,y,Math.PI);arrow(x1,y,0)}else{arrow(x0,y,0);arrow(x1,y,Math.PI);line(x0-2*AH,y,x0,y);line(x1,y,x1+2*AH,y)}
-    tag(fmtMm(Math.abs(dx)),(x0+x1)/2,y-11,0)}
+    tag(fmtMm(Math.abs(dx)),(x0+x1)/2,y-11,0,'x')}
   // cota vertical: a la derecha de las dos ruedas (o a la izquierda si no cabe)
   if(Math.abs(dy)>=0.5){let x=Math.max(a.x+ra,b.x+rb)+GAP;if(x>cw-24){const xl=Math.min(a.x-ra,b.x-rb)-GAP;x=xl>24?xl:Math.min(Math.max(x,24),cw-24)}
     ext();line(a.x,a.y,x+(Math.sign(x-a.x)||1)*OV,a.y);line(b.x,b.y,x+(Math.sign(x-b.x)||1)*OV,b.y);solid();
     const y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);line(x,y0,x,y1);
     if(y1-y0>2.5*AH){arrow(x,y0,-Math.PI/2);arrow(x,y1,Math.PI/2)}else{arrow(x,y0,Math.PI/2);arrow(x,y1,-Math.PI/2);line(x,y0-2*AH,x,y0);line(x,y1,x,y1+2*AH)}
-    tag(fmtMm(Math.abs(dy)),x-11,(y0+y1)/2,-Math.PI/2)}
+    tag(fmtMm(Math.abs(dy)),x-11,(y0+y1)/2,-Math.PI/2,'y')}
   ctx.restore()}
+let dimHits=[],dimEdit=null;
+const parseMm=v=>{const n=parseFloat(String(v).replace(/\s|mm/g,'').replace(',','.'));return isFinite(n)?n:null};
+const relPos=g=>{const m=motorId!=null&&byId(motorId);if(!m||!g||m===g)return null;layout();const a=P.get(m.id),b=P.get(g.id);return{dx:b.x-a.x,dy:b.y-a.y}};
+// coloca la rueda g con su eje a (dx,dy) mm del eje motor (y hacia abajo, como el plano)
+function placeRel(g,dx,dy){const m=motorId!=null&&byId(motorId);if(!m||!g||m===g)return;
+  if(descendants(g.id).has(m.id)){toast('No se puede: el motor va montado sobre esta rueda. Mueve la otra rueda o suelta antes el motor.');return}
+  snapshot();layout();const pm=P.get(m.id),nx=pm.x+dx,ny=pm.y+dy,pa=g.parent!=null&&byId(g.parent);
+  if(pa&&g.rel==='mesh'){const q=P.get(pa.id);if(Math.abs(Math.hypot(nx-q.x,ny-q.y)-touchDist(pa,g))<0.05){g.th=Math.atan2(ny-q.y,nx-q.x);changed();return}}
+  if(pa){detach(g);toast('Rueda '+g.id+' colocada; se ha soltado de la rueda '+pa.id+' porque a esa distancia ya no la toca')}
+  g.x=nx;g.y=ny;changed()}
+function openDimEdit(h){const g=byId(sel),r=relPos(g);if(!r)return;const ed=$('dimEd');dimEdit={axis:h.axis,id:g.id};
+  const v=Math.abs(h.axis==='x'?r.dx:r.dy);ed.value=nf(Math.round(v*10)/10,Number.isInteger(Math.round(v*10)/10)?0:1).replace(/\./g,'');
+  ed.style.left=h.cx+'px';ed.style.top=h.cy+'px';ed.style.fontSize='15px';ed.style.display='block';ed.focus();ed.select()}
+function closeDimEdit(save){if(!dimEdit)return;const{axis,id}=dimEdit,ed=$('dimEd'),v=parseMm(ed.value);dimEdit=null;ed.style.display='none';
+  const g=byId(id),r=relPos(g);if(!save||v==null||!r)return;const cur=axis==='x'?r.dx:r.dy,nv=(v<0?-1:1)*(Math.sign(cur)||1)*Math.abs(v);
+  if(Math.abs(nv-cur)<1e-6)return;placeRel(g,axis==='x'?nv:r.dx,axis==='y'?nv:r.dy)}
 function setDims(on){showDims=on;$('dimBtn').setAttribute('aria-pressed',on);try{localStorage.setItem('engranajes-cotas',on?'1':'0')}catch(e){}}
 
 /* ---------- panel ---------- */
@@ -513,7 +533,9 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   const xb=myc.find(c=>c.type==='belt'&&c.m.length===2);$('bCross').style.display=xb?'block':'none';if(xb)$('bCross').textContent=xb.cross?'Poner la correa abierta':'Cruzar la correa';
   if(g){const pl=isD(g);$('zLbl').textContent=pl?(isF(g)?'Diámetro de la rueda de fricción (mm)':'Diámetro de la polea (mm)'):'Número de dientes (Z)';
     Object.assign($('zR'),pl?{min:20,max:400,step:5}:{min:6,max:120,step:1});Object.assign($('zN'),pl?{min:10,max:600,step:5}:{min:6,max:200,step:1});
-    $('zR').value=size(g);$('zN').value=size(g);$('bDetach').disabled=g.parent==null;
+    $('zR').value=size(g);$('zN').value=size(g);
+    const rp=relPos(g);$('posRow').style.display=rp?'flex':'none';const f1=v=>{const r=Math.round(v*10)/10;return nf(r,Number.isInteger(r)?0:1).replace(/\./g,'')};
+    if(rp){if(document.activeElement!==$('posX'))$('posX').value=f1(rp.dx);if(document.activeElement!==$('posY'))$('posY').value=f1(-rp.dy)}$('bDetach').disabled=g.parent==null;
     const mOK=canTouch(g,{kind:newKind}),fr=contactRel(g,{kind:newKind})==='fric';$('bMesh').disabled=!mOK;$('bMesh').textContent=fr?'+ En contacto':'+ Engranar nueva';
     $('bMesh').title=mOK?'':'Un engranaje solo engrana con engranajes, una rueda de fricción solo toca otras de fricción y una polea se une por correa'}
   $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
@@ -525,7 +547,9 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
 function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-view.x)/view.s,y:(e.clientY-r.top-view.y)/view.s}}
 function hit(w){const list=[...gears].sort((a,b)=>L.get(b.id)-L.get(a.id)||R(a)-R(b));
   return list.find(g=>{const p=P.get(g.id);return Math.hypot(w.x-p.x,w.y-p.y)<R(g)+M})}
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=toWorld(e);
+cv.addEventListener('pointerdown',e=>{if(!drawMode&&!labelMode){const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+    const h=dimHits.find(h=>sx>=h.x&&sx<=h.x+h.w&&sy>=h.y&&sy<=h.y+h.h);if(h){e.preventDefault();setTimeout(()=>openDimEdit(h),0);return}}
+  cv.setPointerCapture(e.pointerId);const w=toWorld(e);
   if(labelMode){drag={newLabel:hitLabel(w)||{id:labels.reduce((m,l)=>Math.max(m,l.id),0)+1,x:w.x,y:w.y,text:''}};return}
   if(drawMode){stroke=[w];drag={draw:true};return}
   const lb=hitLabel(w);
@@ -533,7 +557,8 @@ cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const w=
   const g=hit(w);
   if(g){sel=g.id;selL=null;dirtyUI=true;const p=P.get(g.id);drag={g,ox:w.x-p.x,oy:w.y-p.y,moved:false,snap:false};cv.classList.add('dragging')}
   else drag={pan:true,sx:e.clientX,sy:e.clientY,vx:view.x,vy:view.y}});
-cv.addEventListener('pointermove',e=>{if(!drag)return;
+cv.addEventListener('pointermove',e=>{if(!drag){const r=cv.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top;
+    cv.style.cursor=!drawMode&&!labelMode&&dimHits.some(h=>sx>=h.x&&sx<=h.x+h.w&&sy>=h.y&&sy<=h.y+h.h)?'text':'';return}
   if(drag.draw){const w=toWorld(e),l=stroke[stroke.length-1];if(Math.hypot(w.x-l.x,w.y-l.y)>1.5/view.s)stroke.push(w);return}
   if(drag.newLabel)return;
   if(drag.lab){const w=toWorld(e);if(!drag.moved){drag.moved=true;snapshot()}drag.lab.x=w.x-drag.ox;drag.lab.y=w.y-drag.oy;dirtySave=true;return}
@@ -555,6 +580,7 @@ const endDrag=()=>{if(drag&&drag.newLabel){const l=drag.newLabel,isNew=!labels.i
   if(drag&&drag.g&&drag.moved)changed();drag=null;preview=null;cv.classList.remove('dragging')};
 cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
 cv.addEventListener('dblclick',e=>{if(drawMode||labelMode)return;const l=hitLabel(toWorld(e));if(l)editLabel(l,false)});
+{const ed=$('dimEd');ed.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.blur()}else if(e.key==='Escape'){e.preventDefault();closeDimEdit(false)}});ed.addEventListener('blur',()=>closeDimEdit(true))}
 {const ed=$('labEd');ed.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.blur()}else if(e.key==='Escape'){e.preventDefault();closeEditor(false)}});
   ed.addEventListener('input',()=>{ed.size=Math.max(10,ed.value.length+2)});ed.addEventListener('blur',()=>closeEditor(true))}
 function zoomAt(f,sx,sy){const ns=Math.min(4,Math.max(0.15,view.s*f));view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns}
@@ -606,6 +632,8 @@ $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if
 $('labTxt').onfocus=()=>snapshot();
 $('labTxt').oninput=e=>{const l=labById(selL);if(l){l.text=e.target.value;dirtySave=true}};
 $('labTxt').onchange=e=>{const l=labById(selL);if(!l)return;const v=e.target.value.trim();if(!v){labels=labels.filter(x=>x!==l);selL=null}else l.text=v;changed()};
+$('posX').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,v,r.dy);dirtyUI=true};
+$('posY').onchange=e=>{const g=byId(sel),r=relPos(g),v=parseMm(e.target.value);if(r&&v!=null)placeRel(g,r.dx,-v);dirtyUI=true};
 $('labDel').onclick=()=>removeLabel(labById(selL));
 
 /* ---------- arranque ---------- */
