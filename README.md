@@ -19,11 +19,12 @@ Simulador web de transmisiones (engranajes, cadenas, poleas, correas y ruedas de
 - Detecta ruedas que chocan y trenes bloqueados (bucles con un número impar de engranes).
 - Incluye ejemplos: reductora simple, tren compuesto, rueda loca, multiplicadora y triángulo bloqueado.
 - Añade **etiquetas de texto** en cualquier punto del lienzo con el botón **Aa Etiqueta** (tecla T): se pueden mover, editar y borrar, y se guardan con el diseño.
-- Deshacer (Ctrl+Z), zoom, desplazamiento y guardado automático en el navegador.
+- Deshacer (Ctrl+Z), zoom y desplazamiento. Al abrir o refrescar la página aparece un lienzo en blanco con solo un engranaje motor.
+- **Ejercicios por URL**: añade a la dirección el nombre de un fichero de la carpeta `ejercicios/` y se abre directamente, p. ej. `https://maalarconz.github.io/engranajes/?ejercicio=bicicleta` (también vale `?f=bicicleta` o simplemente `?bicicleta`) abre `ejercicios/bicicleta.json`. Para crear un ejercicio, guarda el diseño en .json y súbelo a esa carpeta.
 
 ## Uso
 
-Abre `index.html` en cualquier navegador moderno, o visita la demo de GitHub Pages.
+Abre `index.html` en cualquier navegador moderno, o visita la demo de GitHub Pages. (Los ejercicios por URL necesitan servir la página desde un servidor web, como GitHub Pages; abriendo el fichero directamente desde el disco no se pueden leer.)
 
 | Acción | Cómo |
 |---|---|

@@ -1,0 +1,49 @@
+{
+ "app": "engranajes",
+ "version": 1,
+ "gears": [
+  {
+   "id": 1,
+   "kind": "gear",
+   "z": 44,
+   "parent": null,
+   "rel": null,
+   "th": 0,
+   "x": -170,
+   "y": 0,
+   "l0": 0,
+   "color": "#c9a13b"
+  },
+  {
+   "id": 2,
+   "kind": "gear",
+   "z": 16,
+   "parent": null,
+   "rel": null,
+   "th": 0,
+   "x": 170,
+   "y": -20,
+   "l0": 0,
+   "color": "#8d99a6"
+  }
+ ],
+ "chains": [
+  {
+   "id": 1,
+   "m": [
+    1,
+    2
+   ]
+  }
+ ],
+ "labels": [],
+ "shapes": [],
+ "nid": 3,
+ "motorId": 1,
+ "outId": 2,
+ "rpm": 60,
+ "dir": 1,
+ "ci": 2,
+ "sim": 0.2,
+ "car": null
+}
