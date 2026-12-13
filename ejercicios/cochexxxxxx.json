@@ -1,0 +1,91 @@
+{
+ "app": "engranajes",
+ "version": 1,
+ "saved": "2026-12-10T19:36:51.441Z",
+ "gears": [
+  {
+   "id": 1,
+   "kind": "gear",
+   "parent": null,
+   "rel": null,
+   "th": 0,
+   "x": -120,
+   "y": 0,
+   "l0": 0,
+   "color": "#c9a13b",
+   "z": 20
+  },
+  {
+   "id": 2,
+   "kind": "tire",
+   "parent": null,
+   "rel": null,
+   "th": 0,
+   "x": -616.3356076290788,
+   "y": 144,
+   "l0": 0,
+   "color": "#b0b6bc",
+   "d": 140,
+   "z": 30
+  },
+  {
+   "id": 3,
+   "kind": "tire",
+   "parent": null,
+   "rel": null,
+   "th": 0,
+   "x": 129.3264384143772,
+   "y": 144,
+   "l0": 0,
+   "color": "#b0b6bc",
+   "d": 140,
+   "z": 30
+  }
+ ],
+ "chains": [
+  {
+   "id": 1,
+   "m": [
+    1,
+    3
+   ]
+  }
+ ],
+ "labels": [],
+ "shapes": [],
+ "nid": 4,
+ "motorId": 1,
+ "outId": null,
+ "rpm": 228,
+ "dir": 1,
+ "ci": 3,
+ "sim": 0.16000000000000003,
+ "car": {
+  "ground": 224,
+  "dx": 1257.9688956591128,
+  "tracks": true,
+  "obst": [
+   {
+    "id": 1,
+    "type": "ditch",
+    "w": 510,
+    "h": 120,
+    "x": -1175
+   },
+   {
+    "id": 2,
+    "type": "rock",
+    "w": 90,
+    "h": 45,
+    "x": 1128.358562847527
+   },
+   {
+    "id": 3,
+    "type": "ramp",
+    "w": 180,
+    "h": 120,
+    "x": 1514
+   }
+  ]
+ }
+}
