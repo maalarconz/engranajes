@@ -20,7 +20,7 @@ Simulador web de transmisiones (engranajes, cadenas, poleas, correas y ruedas de
 - Incluye ejemplos: reductora simple, tren compuesto, rueda loca, multiplicadora y triángulo bloqueado.
 - Añade **etiquetas de texto** en cualquier punto del lienzo con el botón **Aa Etiqueta** (tecla T): se pueden mover, editar y borrar, y se guardan con el diseño.
 - Deshacer (Ctrl+Z), zoom y desplazamiento. Al abrir o refrescar la página aparece un lienzo en blanco con solo un engranaje motor.
-- **Ejercicios por URL**: añade a la dirección el nombre de un fichero de la carpeta `ejercicios/` y se abre directamente, p. ej. `https://maalarconz.github.io/engranajes/?ejercicio=bicicleta` (también vale `?f=bicicleta` o simplemente `?bicicleta`) abre `ejercicios/bicicleta.json`. Para crear un ejercicio, guarda el diseño en .json y súbelo a esa carpeta.
+- **Ejercicios por URL**: añade a la dirección el nombre de un fichero de la carpeta `ejercicios/` y se abre directamente, p. ej. `https://maalarconz.github.io/engranajes/?ejercicio=bicicleta` (también vale `?f=bicicleta`, `?bicicleta` o la dirección corta `https://maalarconz.github.io/engranajes/bicicleta`, que funciona gracias a `404.html`) abre `ejercicios/bicicleta.json`. Para crear un ejercicio, guarda el diseño en .json y súbelo a esa carpeta.
 
 ## Uso
 

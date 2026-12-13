@@ -191,7 +191,7 @@ select{width:100%}
         <option value="cartrk">Vehículo oruga con obstáculos</option>
         <option value="car2">Vehículo: motor engranado con la rueda delantera</option>
       </select></div>
-      <div class="row"><button class="btn" id="openBtn" style="flex:1" title="Abrir un diseño guardado en un fichero .json (también puedes arrastrarlo al lienzo)">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar todo el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
+      <div class="row"><button class="btn" id="openBtn" style="flex:1" hidden title="Abrir un diseño guardado en un fichero .json (también puedes arrastrarlo al lienzo)">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar todo el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
       <input type="file" id="openFile" accept=".json,application/json" hidden>
       <div class="row"><button class="btn" id="undo" style="flex:1">Deshacer</button><button class="btn" id="clear" style="flex:1">Vaciar</button></div>
     </div>
@@ -912,7 +912,7 @@ ro.observe(st);
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
 async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
-function unlockSave(){$('saveBtn').hidden=false;toast('Guardado en fichero activado: botón «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultará al recargar la página.')}
+function unlockSave(){$('saveBtn').hidden=false;$('openBtn').hidden=false;toast('Abrir y guardar ficheros activado: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 try{sessionStorage.removeItem('engranajes-sv')}catch(e){}// el desbloqueo no sobrevive a una recarga
 function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car},null,1)}
 async function saveFile(){if($('saveBtn').hidden)return;const txt=designJSON(),d=new Date(),p=n=>String(n).padStart(2,'0');
@@ -949,24 +949,26 @@ function loadDesign(txt,name){let d;try{d=parseDesign(txt)}catch(e){toast(e.mess
   if(editing)closeEditor(false);setDraw(false);setLabelMode(false);setShapeMode(false);snapshot();
   ({gears,chains,labels,shapes,motorId,outId,rpm,dir,nid,ci,car}=d);if(d.sim)sim=d.sim;sel=selL=selS=null;changed();fit();dirtyUI=true;
   toast('Diseño «'+(name||'fichero')+'» abierto.')}
-function openFile(f){if(!f)return;if(f.size>5e6){toast('El fichero es demasiado grande para ser un diseño.');return}
+function openFile(f){if(!f||$('openBtn').hidden)return;if(f.size>5e6){toast('El fichero es demasiado grande para ser un diseño.');return}
   const rd=new FileReader();rd.onload=()=>loadDesign(String(rd.result),f.name);rd.onerror=()=>toast('No se ha podido leer el fichero.');rd.readAsText(f)}
 $('openBtn').onclick=()=>$('openFile').click();
 $('openFile').onchange=e=>{openFile(e.target.files[0]);e.target.value=''};
 $('saveBtn').onclick=saveFile;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
-st.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+st.addEventListener('dragover',e=>{if(!$('openBtn').hidden&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 st.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f){e.preventDefault();openFile(f)}});
 // Al abrir o refrescar: lienzo en blanco con solo un engranaje motor.
 // Con ?ejercicio=nombre (o ?f=nombre, o simplemente ?nombre) se abre ejercicios/nombre.json.
+// La dirección corta …/engranajes/nombre llega desde 404.html como ?r=nombre y se vuelve a mostrar corta.
 example('motor');undoStack=[];
-function exerciseName(){const q=new URLSearchParams(location.search);let n=q.get('ejercicio')||q.get('f');
+function exerciseName(){const q=new URLSearchParams(location.search);let n=q.get('ejercicio')||q.get('f')||q.get('r');
   if(!n)for(const[k,v]of q)if(!v){n=k;break}
   if(!n)return null;n=n.trim().replace(/\.json$/i,'');return /^[\w\-. ]+$/.test(n)&&!n.includes('..')?n:''}
 async function loadExercise(){const n=exerciseName();if(n==null)return;
   if(!n){toast('El nombre del ejercicio de la dirección no es válido.');return}
   try{const r=await fetch('ejercicios/'+encodeURIComponent(n)+'.json',{cache:'no-cache'});
-    if(!r.ok)throw Error(r.status);loadDesign(await r.text(),n+'.json');undoStack=[];document.title=n+' · '+document.title}
+    if(!r.ok)throw Error(r.status);loadDesign(await r.text(),n+'.json');undoStack=[];document.title=n+' · '+document.title;
+    if(new URLSearchParams(location.search).get('r')){try{history.replaceState(null,'',location.pathname.replace(/[^/]*$/,'')+encodeURIComponent(n)+location.hash)}catch(e){}}}
   catch(e){toast('No se ha encontrado el ejercicio «'+n+'» en la carpeta ejercicios.')}}
 loadExercise();
 let last=performance.now(),saveT=0;
