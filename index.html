@@ -957,9 +957,18 @@ $('saveBtn').onclick=saveFile;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()==='s'&&!$('saveBtn').hidden){e.preventDefault();saveFile()}});
 st.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 st.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f){e.preventDefault();openFile(f)}});
-let saved=null;try{saved=localStorage.getItem('engranajes-v1')}catch(e){}
-if(saved){try{const o=JSON.parse(saved);({gears,nid,motorId,outId,rpm,dir,ci}=o);chains=o.chains||[];labels=o.labels||[];shapes=o.shapes||[];car=o.car||null;if(o.sim)sim=o.sim;solve()}catch(e){saved=null}}
-if(!saved){example('compound');undoStack=[]}
+// Al abrir o refrescar: lienzo en blanco con solo un engranaje motor.
+// Con ?ejercicio=nombre (o ?f=nombre, o simplemente ?nombre) se abre ejercicios/nombre.json.
+example('motor');undoStack=[];
+function exerciseName(){const q=new URLSearchParams(location.search);let n=q.get('ejercicio')||q.get('f');
+  if(!n)for(const[k,v]of q)if(!v){n=k;break}
+  if(!n)return null;n=n.trim().replace(/\.json$/i,'');return /^[\w\-. ]+$/.test(n)&&!n.includes('..')?n:''}
+async function loadExercise(){const n=exerciseName();if(n==null)return;
+  if(!n){toast('El nombre del ejercicio de la dirección no es válido.');return}
+  try{const r=await fetch('ejercicios/'+encodeURIComponent(n)+'.json',{cache:'no-cache'});
+    if(!r.ok)throw Error(r.status);loadDesign(await r.text(),n+'.json');undoStack=[];document.title=n+' · '+document.title}
+  catch(e){toast('No se ha encontrado el ejercicio «'+n+'» en la carpeta ejercicios.')}}
+loadExercise();
 let last=performance.now(),saveT=0;
 function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
   if(playing&&!locked&&motorId!=null&&byId(motorId))A+=dir*rpm*TAU/60*sim*dt;
@@ -969,8 +978,7 @@ function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
     const b=!drag&&carBox();if(b&&cw){const c=((b.x0+b.x1)/2+car.dx)*view.s+view.x,hw=((b.x1-b.x0)/2+TIRE_D/2)*view.s+30;let lo=Math.max(cw*0.1,hw),hi=Math.min(cw*0.9,cw-hw);if(lo>hi)lo=hi=cw/2;if(c>hi)view.x-=c-hi;else if(c<lo)view.x+=lo-c}}}
   if(!car||!playing)stuck=null;jx=stuck?Math.sin(t/22)*1.6:0;if((stuck&&stuck.why+stuck.x)!==st0)dirtyUI=true;updatePose(dt);
   angles();if(cw)draw();if(dirtyUI)ui();
-  saveT+=dt;if(dirtySave&&saveT>1){saveT=0;dirtySave=false;try{localStorage.setItem('engranajes-v1',JSON.stringify({gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car}))}catch(e){}}
-  requestAnimationFrame(frame)}
+    requestAnimationFrame(frame)}
 solve();requestAnimationFrame(frame);
 }
 </script>
