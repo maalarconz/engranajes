@@ -910,8 +910,10 @@ ro.observe(st);
 /* ---------- ficheros .json: abrir (todos) y guardar (desbloqueado con una etiqueta clave) ---------- */
 // Solo se guarda la huella SHA-256 de la palabra clave, nunca la palabra en claro.
 const KEY_H='b1c8b35ca1049d53a7e173b8cc96904a6b38d32962ee8235011ec896bf03269c';
+// Palabra «provisional» (Marc la cambia de vez en cuando): SHA-256 de la palabra en minúsculas, sin espacios alrededor.
+const KEY_TMP_H='4a85d7e0c48c18a03058f1d019ceaa943337debe38865f78b615bc3669f7ca64';
 async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!(window.crypto&&crypto.subtle))return false;
-  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')===KEY_H}catch(e){return false}}
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');return h===KEY_H||h===KEY_TMP_H}catch(e){return false}}
 function unlockSave(){$('saveBtn').hidden=false;$('openBtn').hidden=false;toast('Abrir y guardar ficheros activado: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 try{sessionStorage.removeItem('engranajes-sv')}catch(e){}// el desbloqueo no sobrevive a una recarga
 function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car},null,1)}
