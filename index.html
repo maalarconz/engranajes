@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mecanismos</title>
 <meta name="claude:search" content="Simulador interactivo de trenes de engranajes en el navegador. Se añaden, dibujan a mano y conectan engranajes, poleas, ruedas de fricción, cadenas y correas, con distinto número de dientes, se montan ruedas en el mismo eje, se fija la velocidad del motor y se calcula la velocidad, el sentido y la relación de transmisión de salida mientras los engranajes giran animados. Aspecto de plano técnico con ruedas de latón y acero.">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -45,6 +46,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .stage.labeling canvas{cursor:text}
 .stage.shaping canvas{cursor:crosshair}
 .labed{position:absolute;display:none;transform:translate(-50%,-50%);height:auto;padding:4px 8px;border:2px solid var(--out);border-radius:6px;background:var(--card);color:var(--ink);font-weight:600;text-align:center;line-height:1.2}
+.v3{position:absolute;inset:0;z-index:5;background:var(--paper)}.v3[hidden]{display:none}.v3 canvas{width:100%;height:100%;display:block;touch-action:none}
+.v3bar{position:absolute;right:10px;top:10px;display:flex;gap:6px}.v3bar button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600}
+.v3hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}.v3msg{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--mute);pointer-events:none}
 .warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 </style>
 
@@ -63,7 +67,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <button id="zoomOut" title="Alejar" aria-label="Alejar">−</button>
       <button id="zoomIn" title="Acercar" aria-label="Acercar">+</button>
       <button id="fit" title="Encuadrar todo">Encuadrar</button>
+      <button id="v3Btn" aria-pressed="false" title="Ver el montaje en 3D, solo para mirarlo (tecla V)">🧊 3D</button>
     </div>
+    <div class="v3" id="v3" hidden><canvas id="v3cv" aria-label="Vista 3D del montaje"></canvas>
+      <div class="v3bar"><button id="v3fit">Encuadrar</button><button id="v3close">✕ Volver al plano</button></div>
+      <div class="v3hint">Vista 3D · arrastra para girar · rueda o pellizco para acercar · botón derecho o dos dedos para desplazar</div><div class="v3msg" id="v3msg"></div></div>
     <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint" hidden>.</span></div>
   </section>
 
@@ -854,6 +862,8 @@ window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.ta
   else if(e.key==='t'||e.key==='T')setLabelMode(!labelMode);
   else if(SHAPES_ON&&(e.key==='f'||e.key==='F'))setShapeMode(!shapeMode);
   else if(e.key==='c'||e.key==='C')setDims(!showDims);
+  else if(e.key==='v'||e.key==='V')$('v3').hidden?open3D():close3D();
+  else if(e.key==='Escape'&&!$('v3').hidden)close3D();
   else if(e.key==='Escape'&&(drawMode||labelMode||shapeMode)){setDraw(false);setLabelMode(false);setShapeMode(false)}
   else if((e.key==='Delete'||e.key==='Backspace')&&selL!=null){removeLabel(labById(selL))}
   else if((e.key==='Delete'||e.key==='Backspace')&&selS!=null){removeShape(shpById(selS))}
@@ -981,8 +991,131 @@ function frame(t){const dt=Math.min(0.05,(t-last)/1000);last=t;
     // la cámara acompaña al vehículo cuando se acerca al borde
     const b=!drag&&carBox();if(b&&cw){const c=((b.x0+b.x1)/2+car.dx)*view.s+view.x,hw=((b.x1-b.x0)/2+TIRE_D/2)*view.s+30;let lo=Math.max(cw*0.1,hw),hi=Math.min(cw*0.9,cw-hw);if(lo>hi)lo=hi=cw/2;if(c>hi)view.x-=c-hi;else if(c<lo)view.x+=lo-c}}}
   if(!car||!playing)stuck=null;jx=stuck?Math.sin(t/22)*1.6:0;if((stuck&&stuck.why+stuck.x)!==st0)dirtyUI=true;updatePose(dt);
-  angles();if(cw)draw();if(dirtyUI)ui();
+  angles();if(cw&&!(V3&&V3.on))draw();if(dirtyUI)ui();
     requestAnimationFrame(frame)}
+/* ---------- vista 3D (prototipo: solo para mirar el montaje, no se edita) ---------- */
+// Cada plano (capa) del 2D se separa GAP mm en profundidad; las ruedas se extruyen con grosor THK
+let V3=null;const GAP=22,THK=12,TW=30;
+async function open3D(){$('v3').hidden=false;$('v3Btn').setAttribute('aria-pressed','true');
+  if(!V3){$('v3msg').textContent='Cargando la vista 3D…';
+    try{const[T,oc,re]=await Promise.all([import('three'),import('three/addons/controls/OrbitControls.js'),import('three/addons/environments/RoomEnvironment.js')]);V3=init3D(T,oc.OrbitControls,re.RoomEnvironment)}
+    catch(e){console.error(e);$('v3msg').textContent='No se ha podido cargar la vista 3D: hace falta conexión a internet.';return}}
+  if($('v3').hidden)return;$('v3msg').textContent='';V3.key='';V3.on=true;V3.fitNext=true;requestAnimationFrame(V3.loop)}
+function close3D(){$('v3').hidden=true;$('v3Btn').setAttribute('aria-pressed','false');if(V3)V3.on=false}
+function init3D(T,OrbitControls,RoomEnvironment){
+  const cvs=$('v3cv'),rd=new T.WebGLRenderer({canvas:cvs,antialias:true,preserveDrawingBuffer:true});rd.setPixelRatio(Math.min(2,devicePixelRatio||1));
+  rd.shadowMap.enabled=true;rd.shadowMap.type=T.PCFSoftShadowMap;rd.toneMapping=T.ACESFilmicToneMapping;rd.toneMappingExposure=1.05;
+  const scene=new T.Scene(),pm=new T.PMREMGenerator(rd);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;scene.environmentIntensity=0.55;
+  const cam=new T.PerspectiveCamera(35,1,5,40000),ctl=new OrbitControls(cam,cvs);ctl.enableDamping=true;ctl.dampingFactor=0.12;
+  scene.add(new T.HemisphereLight(0xffffff,0x8a8070,0.6));const sun=new T.DirectionalLight(0xffffff,2.2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;sun.shadow.normalBias=1.5;scene.add(sun,sun.target);
+  const root=new T.Group();scene.add(root);
+  const mats=new Map(),mat=(c,o={})=>{const k=c+JSON.stringify(o);if(!mats.has(k))mats.set(k,new T.MeshStandardMaterial({color:c,metalness:0.55,roughness:0.42,...o}));return mats.get(k)};
+  const geos=new Map(),memo=(k,f)=>{if(!geos.has(k))geos.set(k,f());return geos.get(k)};
+  const V={T,rd,scene,cam,ctl,sun,root,on:false,key:'',items:[],dyn:[],cvs};
+  const circ=(s,x,y,r)=>{const h=new T.Path();h.absarc(x,y,r,0,TAU,true);s.holes.push(h)};
+  const holes=(s,n,rc,hr,a0)=>{for(let i=0;i<n;i++){const a=a0+i*TAU/n;circ(s,rc*Math.cos(a),-rc*Math.sin(a),hr)}};
+  const ext=(s,d)=>{const g=new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelThickness:0.6,bevelSize:0.5,bevelSegments:1,curveSegments:24});g.translate(0,0,-d/2);return g};
+  const lathe=(pts,seg=96)=>{const g=new T.LatheGeometry(pts.map(([r,z])=>new T.Vector2(r,z)),seg);g.rotateX(Math.PI/2);return g};
+  // mismas medidas que el dibujo 2D (perfil de diente, agujeros, cubo)
+  const gearGeo=z=>memo('g'+z,()=>{const r=M*z/2,ra=r+M,rr=r-1.25*M,p=TAU/z,s=new T.Shape();
+    for(let k=0;k<z;k++){const c=k*p;[[rr,c-p/2],[rr,c-0.3*p],[r,c-0.22*p],[ra,c-0.15*p],[ra,c],[ra,c+0.15*p],[r,c+0.22*p],[rr,c+0.3*p]].forEach(([q,a],i)=>{const x=q*Math.cos(a),y=-q*Math.sin(a);k===0&&i===0?s.moveTo(x,y):s.lineTo(x,y)})}
+    s.closePath();const hub=gearPath(z).hub;circ(s,0,0,hub);
+    if(z>=24){const n=z>=70?6:z>=40?5:4,rc=(rr*0.78+hub*1.6)/2,hr=Math.max(3,(rr*0.78-hub*1.6)/2*0.8);holes(s,n,rc,hr,p/2)}
+    circ(s,hub*1.7,0,Math.max(1.5,hub*0.28));return ext(s,THK)});
+  const webGeo=(key,r,hub,n,rc,hr,d)=>memo(key,()=>{const s=new T.Shape();s.absarc(0,0,r,0,TAU,false);circ(s,0,0,hub);holes(s,n,rc,hr,0);circ(s,hub*1.7,0,Math.max(1.5,hub*0.28));return ext(s,d)});
+  function wheel(g){const o=new T.Group(),col=bad.has(g.id)?'#d7262e':g.color,add=(geo,m)=>{const x=new T.Mesh(geo,m);x.castShadow=x.receiveShadow=true;o.add(x);return x};
+    if(g.kind==='gear')add(gearGeo(g.z),mat(col));
+    else if(isP(g)){const r=g.d/2,ro=r+0.8*M,ri=Math.max(r*0.72,r-3.2*M),hub=pulleyPath(g.d).hub,w=THK;
+      add(memo('pr'+g.d,()=>lathe([[ri,-w/2],[ro,-w/2],[ro,-w/2+1.6],[r-1.2*M,-1.2],[r-1.2*M,1.2],[ro,w/2-1.6],[ro,w/2],[ri,w/2],[ri,-w/2]])),mat(col));
+      const n=g.d>=160?6:g.d>=110?5:4,rc=(r*0.72+hub*1.6)/2,hr=Math.max(3,(r*0.72-hub*1.6)/2*0.8);add(webGeo('pw'+g.d,ri+0.5,hub,g.d>=70?n:0,rc,Math.min(hr,ri-rc-1),w*0.45),mat(col))}
+    else if(isF(g)){const r=g.d/2,rm=r-1.5*M,hub=frictionPath(g.d).hub,n=g.d>=160?6:g.d>=110?5:g.d>=70?4:3,rc=(rm*0.78+hub*1.6)/2,hr=Math.min(Math.max(1.5,(rm*0.78-hub*1.6)/2*0.8),rc*Math.sin(Math.PI/n)*0.75);
+      add(webGeo('fw'+g.d,rm,hub,n,rc,hr,THK*0.8),mat(col));
+      add(memo('fr'+g.d,()=>lathe([[rm-0.5,-THK/2],[r-1,-THK/2],[r,-THK/2+1],[r,THK/2-1],[r-1,THK/2],[rm-0.5,THK/2],[rm-0.5,-THK/2]])),mat('#26282b',{metalness:0,roughness:0.85}));
+      const mk=add(memo('fm',()=>new T.BoxGeometry(0.6*M,2.2*M,THK+0.4)),mat('#d7262e',{metalness:0,roughness:0.6}));mk.position.x=r-0.75*M}
+    else if(isT(g)){const r=g.d/2,ri=r*0.62,hub=tirePath(g.d).hub,n=5,rc=(ri*0.8+hub*1.5)/2,hr=Math.min(Math.max(1.5,(ri*0.8-hub*1.5)/2*0.8),rc*Math.sin(Math.PI/n)*0.75);
+      add(webGeo('tw'+g.d,ri+1,hub,n,rc,hr,TW*0.5),mat(col));
+      const pr=[[ri,-TW/2]];for(let k=0;k<=16;k++){const a=-Math.PI/2+k*Math.PI/16;pr.push([r-8+8*Math.cos(a),TW/2*Math.sin(a)])}pr.push([ri,TW/2],[ri,-TW/2]);
+      add(memo('tr'+g.d,()=>lathe(pr,128)),mat('#232427',{metalness:0,roughness:0.9}));
+      const lugs=Math.max(18,Math.round(r/3.2)),lg=memo('tl',()=>new T.BoxGeometry(3,5,TW*0.62)),lm=mat('#3a3c40',{metalness:0,roughness:0.9});
+      for(let k=0;k<lugs;k++){const a=k*TAU/lugs,l=add(lg,lm);l.position.set((r-0.6)*Math.cos(a),(r-0.6)*Math.sin(a),0);l.rotation.z=a}
+      const wm=add(memo('twm',()=>new T.BoxGeometry(0.12*r,0.12*r,TW*0.5+1)),mat('#ffffff',{metalness:0,roughness:0.5}));wm.position.x=r*0.72}
+    return o}
+  // banda (correa u oruga) que sigue el contorno h; cada punto queda en el plano de su rueda
+  function band(h,th,w,col){const n=h.length,pos=[],idx=[],zs=h.map(q=>q.z);
+    const fr=h.map((q,i)=>{const c=P.get(q.id),dx=q.x-c.x,dy=q.y-c.y,l=Math.hypot(dx,dy)||1;return{x:q.x,y:-q.y,nx:dx/l,ny:-dy/l,z:zs[i]}});
+    const strips=[[1,1,1,-1],[-1,-1,-1,1],[1,1,-1,1],[1,-1,-1,-1]];// exterior, interior, cara delantera, trasera
+    for(const[a,za,b,zb]of strips){const base=pos.length/3;for(const q of fr){pos.push(q.x+q.nx*a*th/2,q.y+q.ny*a*th/2,q.z+za*w/2,q.x+q.nx*b*th/2,q.y+q.ny*b*th/2,q.z+zb*w/2)}
+      for(let i=0;i<n;i++){const j=(i+1)%n,A=base+2*i,B=base+2*j;idx.push(A,A+1,B,B,A+1,B+1)}}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+    const m=new T.Mesh(g,mat(col,{metalness:0.1,roughness:0.8,side:T.DoubleSide}));m.castShadow=m.receiveShadow=true;return m}
+  function pathInfo(h,e0,rE0){let len=0;const cum=[0];for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];len+=Math.hypot(b.x-a.x,b.y-a.y);cum.push(len)}
+    let sign=1;const c0=P.get(e0);for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];if(a.id===e0&&b.id===e0){sign=((a.x-c0.x)*(b.y-a.y)-(a.y-c0.y)*(b.x-a.x))>0?1:-1;break}}
+    const at=t=>{t=((t%len)+len)%len;let j=0,lo=0,hi=h.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(cum[mid]<=t){j=mid;lo=mid+1}else hi=mid-1}
+      const a=h[j],b=h[(j+1)%h.length],f=(t-cum[j])/((cum[j+1]-cum[j])||1),x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f,c=P.get(f<0.5?a.id:b.id),dx=x-c.x,dy=y-c.y,l=Math.hypot(dx,dy)||1;
+      return{x,y:-y,z:a.z+(b.z-a.z)*f,nx:dx/l,ny:-dy/l,ang:Math.atan2(-(b.y-a.y),b.x-a.x)}};
+    return{len,sign,at,off:()=>ANG.has(e0)?sign*ANG.get(e0)*rE0:0}}
+  const dummy=new T.Object3D();
+  function marks(pi,n,geo,m,rad){const im=new T.InstancedMesh(geo,m,n);im.castShadow=true;
+    return{im,upd(){const s0=pi.off(),per=pi.len/n;for(let k=0;k<n;k++){const q=pi.at(s0+k*per);dummy.position.set(q.x+q.nx*rad,q.y+q.ny*rad,q.z);dummy.rotation.set(0,0,q.ang);dummy.updateMatrix();im.setMatrixAt(k,dummy.matrix)}im.instanceMatrix.needsUpdate=true}}}
+  function chain3D(c,grp){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;const h=geo.h.map(q=>({...q,z:L.get(q.id)*GAP})),e0=geo.eng[0],pi=pathInfo(h,e0,R(byId(e0)));
+    if(c.type==='belt'){grp.add(band(h,1.9*M,8,'#3a342e'));const n=Math.max(6,Math.round(pi.len/22)),mk=marks(pi,n,memo('bm',()=>new T.BoxGeometry(7,1.2,8.4)),mat('#9b948a',{metalness:0,roughness:0.7}),0.95*M);grp.add(mk.im);V.dyn.push(mk.upd);return}
+    const n=Math.max(4,2*Math.round(pi.len/(2*PITCH))),pp=pi.len/n,pins=new T.InstancedMesh(memo('cp',()=>new T.CylinderGeometry(0.55*M,0.55*M,THK+7,10).rotateX(Math.PI/2)),mat('#2a2c30'),n),
+      plates=[0,1].map(k=>new T.InstancedMesh(memo('cl'+k,()=>new T.BoxGeometry(pp+1.4*M,k?2.3*M:1.8*M,1.2)),mat(k?'#41454c':'#9aa0a8'),n));
+    pins.castShadow=true;plates.forEach(x=>{x.castShadow=true;grp.add(x)});grp.add(pins);
+    V.dyn.push(()=>{const s0=pi.off(),q=[];for(let k=0;k<n;k++)q.push(pi.at(s0+k*pp));
+      for(let k=0;k<n;k++){const a=q[k],b=q[(k+1)%n];dummy.position.set(a.x,a.y,a.z);dummy.rotation.set(0,0,0);dummy.updateMatrix();pins.setMatrixAt(k,dummy.matrix);
+        const odd=k%2,side=odd?THK/2+2.6:THK/2+1.2,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,mz=(a.z+b.z)/2,an=Math.atan2(b.y-a.y,b.x-a.x);
+        for(const sg of[-1,1]){dummy.position.set(mx,my,mz+sg*side);dummy.rotation.set(0,0,an);dummy.updateMatrix();plates[odd].setMatrixAt(sg<0?Math.floor(k/2)*2:Math.floor(k/2)*2+1,dummy.matrix)}}
+      pins.instanceMatrix.needsUpdate=true;plates.forEach(x=>x.instanceMatrix.needsUpdate=true)})}
+  function track3D(c,grp){const ms=c.m.map(byId).filter(Boolean),ts=ms.filter(isT);if(ts.length<2)return;const pts=[];
+    for(const t of ms){const p=P.get(t.id),r=R(t)+(isT(t)?TK/2:0);for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:t.id,z:L.get(t.id)*GAP})}}
+    const h=hull(pts),pi=pathInfo(h,ts[0].id,R(ts[0])+TK/2);grp.add(band(h,TK*0.6,TW+4,'#2b2d30'));
+    const mk=marks(pi,Math.max(8,Math.round(pi.len/14)),memo('tk',()=>new T.BoxGeometry(6,TK*0.5,TW+6)),mat('#5b6067',{metalness:0.3,roughness:0.7}),TK*0.45);grp.add(mk.im);V.dyn.push(mk.upd)}
+  function terrain(grp,x0,x1,z0,z1){const gm=mat('#b9ae9b',{metalness:0,roughness:1}),gy=-car.ground,D=z1-z0;
+    const slab=(fy,col,a,b)=>{const s=new T.Shape(),q=[];for(let x=a;x<b;x+=4)q.push([x,fy(x)]);q.push([b,fy(b)]);s.moveTo(a,gy-80);
+      q.forEach(([x,y],i)=>{if(i>0&&i<q.length-1&&Math.abs(q[i-1][1]-y)<1e-6&&Math.abs(q[i+1][1]-y)<1e-6)return;s.lineTo(x,gy+y)});s.lineTo(b,gy-80);s.closePath();
+      const g=new T.ExtrudeGeometry(s,{depth:D,bevelEnabled:false});g.translate(0,0,z0);const m=new T.Mesh(g,col);m.receiveShadow=true;m.castShadow=true;grp.add(m)};
+    slab(x=>Math.min(0,terr(x)),gm,x0,x1);
+    const OC={step:'#a3a39c',ramp:'#b8925e',rock:'#8f8a82'};for(const o of car.obst||[]){if(o.type==='ditch')continue;const a=o.x,b=a+oSpan(o);
+      slab(x=>{if(o.type==='rock'){const u=(x-a)/o.w*2-1;return o.h*Math.sqrt(Math.max(0,1-u*u))}if(o.type==='ramp'){const t=x-a;return t<o.w?o.h*t/o.w:t<o.w+RT?o.h:o.h*(b-x)/o.w}return o.h},mat(OC[o.type],{metalness:0,roughness:0.95}),a,b)}}
+  function build(){root.clear();V.items=[];V.dyn=[];solve();const zs=gears.map(g=>L.get(g.id)*GAP),zMax=Math.max(0,...zs);
+    V.mech=new T.Group();V.inner=new T.Group();V.mech.add(V.inner);root.add(V.mech);const grp=V.inner;
+    for(const g of gears){const p=P.get(g.id),o=wheel(g);o.position.set(p.x,-p.y,L.get(g.id)*GAP);grp.add(o);V.items.push({g,o})}
+    // ejes: uno por cada posición, desde la placa hasta la rueda más alta que lleve
+    const ax=new Map();for(const g of gears){const p=P.get(g.id),k=Math.round(p.x)+','+Math.round(p.y),hb=(isT(g)?tirePath(g.d):isF(g)?frictionPath(g.d):isP(g)?pulleyPath(g.d):gearPath(g.z)).hub,a=ax.get(k)||{x:p.x,y:p.y,z:-1e9,hub:1e9,tire:false};
+      a.z=Math.max(a.z,L.get(g.id)*GAP);a.hub=Math.min(a.hub,hb);a.tire=a.tire||isT(g);ax.set(k,a)}
+    const back=-GAP;for(const a of ax.values()){const top=a.z+(a.tire?TW/2:THK/2)+5,len=top-back+12,s=new T.Mesh(new T.CylinderGeometry(a.hub*0.92,a.hub*0.92,len,24).rotateX(Math.PI/2),mat('#c9ced4',{metalness:0.9,roughness:0.25}));
+      s.position.set(a.x,-a.y,top-len/2);s.castShadow=true;grp.add(s);const nut=new T.Mesh(new T.CylinderGeometry(a.hub*1.35,a.hub*1.35,3,6).rotateX(Math.PI/2),mat('#8b9096',{metalness:0.8,roughness:0.35}));nut.position.set(a.x,-a.y,top-1);grp.add(nut)}
+    for(const c of chains){if(car&&trackChain(c))track3D(c,grp);else chain3D(c,grp)}
+    // placa (o chasis) donde van los ejes
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of gears){const p=P.get(g.id),r=OR(g);if(car&&isT(g))continue;x0=Math.min(x0,p.x-r);x1=Math.max(x1,p.x+r);y0=Math.min(y0,p.y-r);y1=Math.max(y1,p.y+r)}
+    if(car){const b=carBox();if(b){x0=Math.min(b.x0,b.tx0);x1=Math.max(b.x1,b.tx1);y0=Math.min(y0,b.y0);y1=Math.max(b.y1,b.ax+12)}}
+    if(isFinite(x0)){const m=car?18:40,w=x1-x0+2*m,hh=y1-y0+2*m,s=new T.Shape(),X=x0-m,Y=-(y1+m),rr=car?14:10;
+      s.moveTo(X+rr,Y);s.lineTo(X+w-rr,Y);s.quadraticCurveTo(X+w,Y,X+w,Y+rr);s.lineTo(X+w,Y+hh-rr);s.quadraticCurveTo(X+w,Y+hh,X+w-rr,Y+hh);s.lineTo(X+rr,Y+hh);s.quadraticCurveTo(X,Y+hh,X,Y+hh-rr);s.lineTo(X,Y+rr);s.quadraticCurveTo(X,Y,X+rr,Y);
+      for(const a of ax.values())circ(s,a.x,-a.y,a.hub*0.92);
+      const pl=new T.Mesh(ext(s,6),mat(car?'#7d8791':'#d8ccb0',car?{metalness:0.6,roughness:0.5}:{metalness:0,roughness:0.85}));pl.position.z=back-3;pl.receiveShadow=true;pl.castShadow=!!car;grp.add(pl);V.plate={x0:X,x1:X+w,y0:Y,y1:Y+hh}}
+    // motor eléctrico detrás del eje motor
+    const mo=motorId!=null&&byId(motorId);if(mo){const p=P.get(mo.id),mb=new T.Group(),body=new T.Mesh(new T.CylinderGeometry(26,26,52,40).rotateX(Math.PI/2),mat('#d7262e',{metalness:0.35,roughness:0.45}));
+      const cap=new T.Mesh(new T.CylinderGeometry(22,22,6,40).rotateX(Math.PI/2),mat('#9aa0a8',{metalness:0.8,roughness:0.3}));cap.position.z=-29;mb.add(body,cap);mb.position.set(p.x,-p.y,back-6-26);body.castShadow=true;grp.add(mb)}
+    if(car){const b=carBox(),zf=zMax+TW;terrain(root,(b?b.x0:0)+car.dx-3000,(b?b.x1:0)+car.dx+6000,-GAP-120,zf+120)}
+    V.zMax=zMax}
+  function place(){if(!car){V.mech.position.set(0,0,0);V.mech.rotation.z=0;V.inner.position.set(0,0,0);return}
+    const q=pose;if(q&&q.a){V.mech.position.set(car.dx+jx+q.px,(q.lift||0)-q.py,0);V.mech.rotation.z=-q.a;V.inner.position.set(-q.px,q.py,0)}
+    else{V.mech.position.set(car.dx+jx,q?q.lift:0,0);V.mech.rotation.z=0;V.inner.position.set(0,0,0)}}
+  function fit3(){const box=new T.Box3().setFromObject(V.mech),c=box.getCenter(new T.Vector3()),sz=box.getSize(new T.Vector3()),r=Math.max(sz.x,sz.y,sz.z*2,200)*0.5;
+    const d=r/Math.tan(cam.fov*Math.PI/360)*1.05,dir=new T.Vector3(0.55,0.42,1).normalize();ctl.target.copy(c);cam.position.copy(c).addScaledVector(dir,d);cam.near=d/50;cam.far=d*30;cam.updateProjectionMatrix();
+    sun.position.set(c.x+r*1.2,c.y+r*2.2,c.z+r*2.4);sun.target.position.copy(c);const sc=sun.shadow.camera,e=r*1.6;sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.near=1;sc.far=r*8;sc.updateProjectionMatrix();V.lastDx=car?car.dx:0}
+  function resize(){const w=cvs.clientWidth,h=cvs.clientHeight;if(!w||!h)return;if(cvs.width!==Math.round(w*rd.getPixelRatio())||cvs.height!==Math.round(h*rd.getPixelRatio())){rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}}
+  V.loop=()=>{if(!V.on)return;const key=JSON.stringify([gears,chains,car&&car.obst,motorId]);if(key!==V.key){V.key=key;build()}
+    resize();place();if(V.fitNext){V.fitNext=false;fit3()}
+    if(car){const d=car.dx-V.lastDx;V.lastDx=car.dx;if(d){ctl.target.x+=d;cam.position.x+=d;sun.position.x+=d;sun.target.position.x+=d}}
+    for(const{g,o}of V.items)o.rotation.z=-(ANG.has(g.id)?ANG.get(g.id):(g.rest||0));for(const f of V.dyn)f();
+    const dk=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+    scene.background=new T.Color(car?(dk?'#1d2733':'#cfe0ee'):(dk?'#181a1d':'#f1f0ea'));
+    ctl.update();rd.render(scene,cam);requestAnimationFrame(V.loop)};
+  V.fit=()=>{V.fitNext=true};return V}
+$('v3Btn').onclick=()=>$('v3').hidden?open3D():close3D();$('v3close').onclick=close3D;$('v3fit').onclick=()=>V3&&V3.fit();
+$('v3').addEventListener('keydown',e=>{if(e.key==='Escape')close3D()});
 solve();requestAnimationFrame(frame);
 }
 </script>
