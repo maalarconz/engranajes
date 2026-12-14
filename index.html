@@ -57,7 +57,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
     <div class="warn" id="warn"></div>
     <div class="toast" id="toast" role="status"></div>
-    <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off">
+    <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
     <input type="text" class="labed" id="dimEd" inputmode="decimal" size="7" aria-label="Valor de la cota en mm" autocomplete="off">
     <div class="tools">
       <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
@@ -98,6 +98,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .row label{font-size:14px;color:var(--mute);flex:1 1 100%}
 input[type=range]{flex:1;accent-color:var(--brass);height:44px}
 input[type=number],input[type=text],select{width:92px;min-height:44px;font-size:16px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input.labed{width:auto;max-width:90%}
 select{width:100%}
 .seg{display:flex;flex:1}.seg button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button+button{border-left:0}
@@ -333,9 +334,14 @@ const labById=id=>labels.find(l=>l.id===id);
 function labelBox(l){ctx.font='600 '+LF+'px Barlow, sans-serif';const w=ctx.measureText(l.text||' ').width+16,h=LF*1.8;return{x:l.x-w/2,y:l.y-h/2,w,h}}
 function hitLabel(w){for(let i=labels.length-1;i>=0;i--){const b=labelBox(labels[i]);if(w.x>=b.x&&w.x<=b.x+b.w&&w.y>=b.y&&w.y<=b.y+b.h)return labels[i]}return null}
 function removeLabel(l){if(!l)return;snapshot();labels=labels.filter(x=>x!==l);if(selL===l.id)selL=null;changed()}
-function editLabel(l,isNew){const ed=$('labEd');editing={l,isNew};ed.value=l.text;ed.size=Math.max(10,l.text.length+2);ed.style.display='block';placeEditor();ed.focus();ed.select()}
+// Caja de edición en el lienzo: ancha (como en polipastos). Si lo primero que se escribe es «*», el resto se enmascara
+// con asteriscos (como una contraseña) para teclear las palabras clave sin que se vean; el texto real va en labMask.
+const LAB_MIN=28;let labMask=null;
+function editLabel(l,isNew){const ed=$('labEd');editing={l,isNew};labMask=null;ed.value=l.text;ed.size=Math.max(LAB_MIN,l.text.length+2);ed.style.display='block';placeEditor();ed.focus();ed.select()}
 function placeEditor(){if(!editing)return;const ed=$('labEd'),l=editing.l;ed.style.left=(l.x*view.s+view.x)+'px';ed.style.top=(l.y*view.s+view.y)+'px';ed.style.fontSize=Math.max(13,LF*view.s)+'px'}
-function closeEditor(save){if(!editing)return;const{l,isNew}=editing,ed=$('labEd'),v=ed.value.trim();editing=null;ed.style.display='none';
+function closeEditor(save){if(!editing)return;const{l,isNew}=editing,ed=$('labEd'),hid=labMask!=null,v=(hid?labMask.slice(1):ed.value).trim();editing=null;labMask=null;ed.value='';ed.style.display='none';
+  // Texto oculto: si es una palabra clave desbloquea; si no, se descarta sin mostrarlo nunca en claro.
+  if(hid){if(save&&v)isKey(v).then(k=>{if(k){unlockSave();dirtyUI=true}else toast('Palabra clave no reconocida.')});dirtyUI=true;return}
   if(save&&v){isKey(v).then(k=>{if(k){unlockSave();dirtyUI=true;return}applyLabel(l,isNew,v,save)});return}
   applyLabel(l,isNew,v,save)}
 function applyLabel(l,isNew,v,save){
@@ -841,7 +847,15 @@ cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',end
 cv.addEventListener('dblclick',e=>{if(drawMode||labelMode||shapeMode)return;const l=hitLabel(toWorld(e));if(l)editLabel(l,false)});
 {const ed=$('dimEd');ed.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.blur()}else if(e.key==='Escape'){e.preventDefault();closeDimEdit(false)}});ed.addEventListener('blur',()=>closeDimEdit(true))}
 {const ed=$('labEd');ed.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.blur()}else if(e.key==='Escape'){e.preventDefault();closeEditor(false)}});
-  ed.addEventListener('input',()=>{ed.size=Math.max(10,ed.value.length+2)});ed.addEventListener('blur',()=>closeEditor(true))}
+  let pre=null;ed.addEventListener('beforeinput',()=>{pre={s:ed.selectionStart,e:ed.selectionEnd,v:ed.value}});
+  ed.addEventListener('input',()=>{
+    if(labMask==null&&ed.value[0]==='*'&&!(pre&&pre.v[0]==='*'))labMask=ed.value;  // acaba de escribir «*» al principio
+    else if(labMask!=null&&pre){const n=ed.value.length,o=pre.v.length,c=ed.selectionStart;
+      if(pre.s===pre.e&&n<o)labMask=labMask.slice(0,c)+labMask.slice(c+o-n);  // borrado sin selección
+      else{const k=n-(o-(pre.e-pre.s));labMask=labMask.slice(0,pre.s)+ed.value.slice(pre.s,pre.s+Math.max(0,k))+labMask.slice(pre.e)}}
+    pre=null;
+    if(labMask!=null){if(labMask[0]!=='*'){labMask=null;ed.value=''}else{const c=ed.selectionStart;ed.value='*'.repeat(labMask.length);ed.setSelectionRange(c,c)}}
+    ed.size=Math.max(LAB_MIN,ed.value.length+2)});ed.addEventListener('blur',()=>closeEditor(true))}
 function zoomAt(f,sx,sy){const ns=Math.min(4,Math.max(0.15,view.s*f));view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns}
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 $('zoomIn').onclick=()=>zoomAt(1.25,cw/2,ch/2);$('zoomOut').onclick=()=>zoomAt(0.8,cw/2,ch/2);
