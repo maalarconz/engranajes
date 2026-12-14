@@ -1057,7 +1057,7 @@ function init3D(T,OrbitControls,RoomEnvironment){
   const dummy=new T.Object3D();
   function marks(pi,n,geo,m,rad){const im=new T.InstancedMesh(geo,m,n);im.castShadow=true;
     return{im,upd(){const s0=pi.off(),per=pi.len/n;for(let k=0;k<n;k++){const q=pi.at(s0+k*per);dummy.position.set(q.x+q.nx*rad,q.y+q.ny*rad,q.z);dummy.rotation.set(0,0,q.ang);dummy.updateMatrix();im.setMatrixAt(k,dummy.matrix)}im.instanceMatrix.needsUpdate=true}}}
-  function chain3D(c,grp){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;const h=geo.h.map(q=>({...q,z:L.get(q.id)*GAP})),e0=geo.eng[0],pi=pathInfo(h,e0,R(byId(e0)));
+  function chain3D(c,grp){const geo=CG.get(c.id);if(!geo||geo.eng.length<2)return;const h=geo.h.map(q=>({...q,z:ZD.get(q.id)})),e0=geo.eng[0],pi=pathInfo(h,e0,R(byId(e0)));
     if(c.type==='belt'){grp.add(band(h,1.9*M,8,'#3a342e'));const n=Math.max(6,Math.round(pi.len/22)),mk=marks(pi,n,memo('bm',()=>new T.BoxGeometry(7,1.2,8.4)),mat('#9b948a',{metalness:0,roughness:0.7}),0.95*M);grp.add(mk.im);V.dyn.push(mk.upd);return}
     const n=Math.max(4,2*Math.round(pi.len/(2*PITCH))),pp=pi.len/n,pins=new T.InstancedMesh(memo('cp',()=>new T.CylinderGeometry(0.55*M,0.55*M,THK+7,10).rotateX(Math.PI/2)),mat('#2a2c30'),n),
       plates=[0,1].map(k=>new T.InstancedMesh(memo('cl'+k,()=>new T.BoxGeometry(pp+1.4*M,k?2.3*M:1.8*M,1.2)),mat(k?'#41454c':'#9aa0a8'),n));
@@ -1068,7 +1068,7 @@ function init3D(T,OrbitControls,RoomEnvironment){
         for(const sg of[-1,1]){dummy.position.set(mx,my,mz+sg*side);dummy.rotation.set(0,0,an);dummy.updateMatrix();plates[odd].setMatrixAt(sg<0?Math.floor(k/2)*2:Math.floor(k/2)*2+1,dummy.matrix)}}
       pins.instanceMatrix.needsUpdate=true;plates.forEach(x=>x.instanceMatrix.needsUpdate=true)})}
   function track3D(c,grp){const ms=c.m.map(byId).filter(Boolean),ts=ms.filter(isT);if(ts.length<2)return;const pts=[];
-    for(const t of ms){const p=P.get(t.id),r=R(t)+(isT(t)?TK/2:0);for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:t.id,z:L.get(t.id)*GAP})}}
+    for(const t of ms){const p=P.get(t.id),r=R(t)+(isT(t)?TK/2:0);for(let k=0;k<72;k++){const a=k*TAU/72;pts.push({x:p.x+r*Math.cos(a),y:p.y+r*Math.sin(a),id:t.id,z:ZD.get(t.id)})}}
     const h=hull(pts),pi=pathInfo(h,ts[0].id,R(ts[0])+TK/2);grp.add(band(h,TK*0.6,TW+4,'#2b2d30'));
     const mk=marks(pi,Math.max(8,Math.round(pi.len/14)),memo('tk',()=>new T.BoxGeometry(6,TK*0.5,TW+6)),mat('#5b6067',{metalness:0.3,roughness:0.7}),TK*0.45);grp.add(mk.im);V.dyn.push(mk.upd)}
   function terrain(grp,x0,x1,z0,z1){const gm=mat('#b9ae9b',{metalness:0,roughness:1}),gy=-car.ground,D=z1-z0;
@@ -1078,12 +1078,25 @@ function init3D(T,OrbitControls,RoomEnvironment){
     slab(x=>Math.min(0,terr(x)),gm,x0,x1);
     const OC={step:'#a3a39c',ramp:'#b8925e',rock:'#8f8a82'};for(const o of car.obst||[]){if(o.type==='ditch')continue;const a=o.x,b=a+oSpan(o);
       slab(x=>{if(o.type==='rock'){const u=(x-a)/o.w*2-1;return o.h*Math.sqrt(Math.max(0,1-u*u))}if(o.type==='ramp'){const t=x-a;return t<o.w?o.h*t/o.w:t<o.w+RT?o.h:o.h*(b-x)/o.w}return o.h},mat(OC[o.type],{metalness:0,roughness:0.95}),a,b)}}
-  function build(){root.clear();V.items=[];V.dyn=[];solve();const zs=gears.map(g=>L.get(g.id)*GAP),zMax=Math.max(0,...zs);
+  /* profundidad de cada rueda en 3D: parte de su plano 2D, pero las ruedas de una misma correa o cadena y las que engranan o se tocan
+     tienen que quedar en el mismo plano (si no, la correa iría en diagonal y atravesaría otras piezas). Se adelantan las que haga falta,
+     manteniendo el orden de las ruedas de un mismo eje, hasta que todo cuadra. */
+  const ZD=new Map();
+  function depths(){ZD.clear();for(const g of gears)ZD.set(g.id,L.get(g.id)*GAP);
+    const groups=chains.map(c=>c.m.filter(id=>byId(id))).filter(m=>m.length>=2);
+    for(let i=0;i<gears.length;i++)for(let j=i+1;j<gears.length;j++){const a=gears[i],b=gears[j];if(L.get(a.id)!==L.get(b.id)||!canTouch(a,b))continue;
+      const pa=P.get(a.id),pb=P.get(b.id);if(Math.abs(Math.hypot(pa.x-pb.x,pa.y-pb.y)-touchDist(a,b))<1)groups.push([a.id,b.id])}
+    const shafts=new Map();for(const g of gears){const p=P.get(g.id),k=Math.round(p.x)+','+Math.round(p.y);if(!shafts.has(k))shafts.set(k,[]);shafts.get(k).push(g)}
+    for(const s of shafts.values())s.sort((a,b)=>L.get(a.id)-L.get(b.id)||a.id-b.id);
+    for(let it=0,ch=true;ch&&it<100;it++){ch=false;
+      for(const m of groups){const z=Math.max(...m.map(id=>ZD.get(id)));for(const id of m)if(ZD.get(id)<z){ZD.set(id,z);ch=true}}
+      for(const s of shafts.values())for(let k=1;k<s.length;k++){const z=ZD.get(s[k-1].id)+GAP;if(ZD.get(s[k].id)<z){ZD.set(s[k].id,z);ch=true}}}}
+  function build(){root.clear();V.items=[];V.dyn=[];solve();depths();const zs=gears.map(g=>ZD.get(g.id)),zMax=Math.max(0,...zs);
     V.mech=new T.Group();V.inner=new T.Group();V.mech.add(V.inner);root.add(V.mech);const grp=V.inner;
-    for(const g of gears){const p=P.get(g.id),o=wheel(g);o.position.set(p.x,-p.y,L.get(g.id)*GAP);grp.add(o);V.items.push({g,o})}
+    for(const g of gears){const p=P.get(g.id),o=wheel(g);o.position.set(p.x,-p.y,ZD.get(g.id));grp.add(o);V.items.push({g,o})}
     // ejes: uno por cada posición, desde la placa hasta la rueda más alta que lleve
     const ax=new Map();for(const g of gears){const p=P.get(g.id),k=Math.round(p.x)+','+Math.round(p.y),hb=(isT(g)?tirePath(g.d):isF(g)?frictionPath(g.d):isP(g)?pulleyPath(g.d):gearPath(g.z)).hub,a=ax.get(k)||{x:p.x,y:p.y,z:-1e9,hub:1e9,tire:false};
-      a.z=Math.max(a.z,L.get(g.id)*GAP);a.hub=Math.min(a.hub,hb);a.tire=a.tire||isT(g);ax.set(k,a)}
+      a.z=Math.max(a.z,ZD.get(g.id));a.hub=Math.min(a.hub,hb);a.tire=a.tire||isT(g);ax.set(k,a)}
     const back=-GAP;for(const a of ax.values()){const top=a.z+(a.tire?TW/2:THK/2)+5,len=top-back+12,s=new T.Mesh(new T.CylinderGeometry(a.hub*0.92,a.hub*0.92,len,24).rotateX(Math.PI/2),mat('#c9ced4',{metalness:0.9,roughness:0.25}));
       s.position.set(a.x,-a.y,top-len/2);s.castShadow=true;grp.add(s);const nut=new T.Mesh(new T.CylinderGeometry(a.hub*1.35,a.hub*1.35,3,6).rotateX(Math.PI/2),mat('#8b9096',{metalness:0.8,roughness:0.35}));nut.position.set(a.x,-a.y,top-1);grp.add(nut)}
     for(const c of chains){if(car&&trackChain(c))track3D(c,grp);else chain3D(c,grp)}
