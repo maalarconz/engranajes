@@ -555,7 +555,11 @@ function example(k){snapshot();car=null;mechs=[];selM=null;rev=1;chains=[];gears
   changed();fit()}
 // El tornillo sin fin con su motor como primer elemento: con el lienzo recién abierto (un solo engranaje motor suelto) lo sustituye;
 // si ya hay un montaje, se coloca a su izquierda y pasa a llevar el motor
-function addWormStart(){layout();snapshot();const m=motorId!=null&&byId(motorId),lone=m&&gears.length===1&&!chains.length&&!car;let x,y;
+function addWormStart(){
+  // solo un tornillo sin fin con motor: si ya hay uno, se selecciona (y recupera el motor) en lugar de crear otro
+  const ex=gears.find(isW);if(ex){if(motorId!==ex.id){snapshot();motorId=ex.id;if(outId===ex.id)outId=null}sel=ex.id;selL=selS=null;changed();
+    toast('Ya hay un tornillo sin fin con motor (rueda '+ex.id+'): está seleccionado. Engrana más ruedas a su corona o cambia sus entradas en el panel.');return}
+  layout();snapshot();const m=motorId!=null&&byId(motorId),lone=m&&gears.length===1&&!chains.length&&!car;let x,y;
   if(lone){const p=P.get(m.id);x=p.x;y=p.y-60;gears=[];if(outId===m.id)outId=null;motorId=null}
   else{let x0=1e9,y0=1e9,y1=-1e9;for(const g of gears){if(isT(g))continue;const b=gBox(g,P.get(g.id));x0=Math.min(x0,b.x0);y0=Math.min(y0,b.y0);y1=Math.max(y1,b.y1)}
     if(isFinite(x0)){x=x0-wHL({})-60;y=y0+30}else{const c=toCar({x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});x=c.x;y=c.y-60}}
@@ -1273,12 +1277,18 @@ function init3D(T,OrbitControls,RoomEnvironment){
   const webGeo=(key,r,hub,n,rc,hr,d)=>memo(key,()=>{const s=new T.Shape();s.absarc(0,0,r,0,TAU,false);circ(s,0,0,hub);holes(s,n,rc,hr,0);circ(s,hub*1.7,0,Math.max(1.5,hub*0.28));return ext(s,d)});
   /* tornillo sin fin: núcleo, filetes helicoidales (uno por entrada), eje, dos soportes hasta la placa y el motor en un extremo.
      El grupo o lleva la orientación del eje (rotation.z) y o.userData.spin gira sobre el eje con el ángulo del tornillo. */
-  class Helix extends T.Curve{constructor(a0,a1,j,lead,rm){super();Object.assign(this,{a0,a1,j,lead,rm})}
-    getPoint(u,v=new T.Vector3()){const ps=this.a0+(this.a1-this.a0)*u;return v.set(this.j*PITCH+this.lead*ps/TAU,-this.rm*Math.cos(ps),this.rm*Math.sin(ps))}}
+  /* filete helicoidal con perfil trapecial (flancos rectos y cresta plana, como el dibujo 2D): se barre el trapecio a lo largo de la hélice.
+     Cada cara lleva sus propios vértices para que las aristas queden vivas. */
+  function threadGeo(j,lead,hl,rr,ra){const a0=(-hl-j*PITCH)*TAU/lead,a1=(hl-j*PITCH)*TAU/lead,N=Math.ceil((a1-a0)/TAU*72),
+      prof=[[rr-0.5,-0.32],[ra,-0.15],[ra,0.15],[rr-0.5,0.32]],pos=[],idx=[];
+    for(let f=0;f<3;f++){const base=pos.length/3;for(let i=0;i<=N;i++){const ps=a0+(a1-a0)*i/N,sc=j*PITCH+lead*ps/TAU,cy=-Math.cos(ps),cz=Math.sin(ps);
+        for(const[rad,u]of[prof[f],prof[f+1]])pos.push(Math.max(-hl,Math.min(hl,sc+u*PITCH)),rad*cy,rad*cz)}
+      for(let i=0;i<N;i++){const A=base+2*i;idx.push(A,A+2,A+1,A+1,A+2,A+3)}}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g}
   function worm3D(g,z){const o=new T.Group(),spin=new T.Group();o.add(spin);o.userData.spin=spin;const col=bad.has(g.id)?'#d7262e':g.color,n=g.z,r=R(g),rr=r-1.25*M,hl=wHL(g),lead=n*PITCH,sh=Math.max(3,r*0.28),sl=hl+18,back=-GAP;
     const add=(par,geo,m)=>{const x=new T.Mesh(geo,m);x.castShadow=x.receiveShadow=true;par.add(x);return x};
     add(spin,memo('wc'+g.d,()=>new T.CylinderGeometry(rr+0.3,rr+0.3,2*hl,40).rotateZ(Math.PI/2)),mat(col));
-    for(let j=0;j<n;j++)add(spin,memo('wt'+g.d+'-'+n+'-'+j,()=>{const a0=(-hl-j*PITCH)*TAU/lead,a1=(hl-j*PITCH)*TAU/lead;return new T.TubeGeometry(new Helix(a0,a1,j,lead,r-0.15*M),Math.ceil((a1-a0)/TAU*40),1.05*M,10,false)}),mat(col));
+    for(let j=0;j<n;j++)add(spin,memo('wt'+g.d+'-'+n+'-'+j,()=>threadGeo(j,lead,hl,rr,r+M)),mat(col,{side:T.DoubleSide}));
     add(spin,memo('ws'+g.d,()=>new T.CylinderGeometry(sh,sh,2*sl,20).rotateZ(Math.PI/2)),mat('#c9ced4',{metalness:0.9,roughness:0.25}));
     const sup=mat('#6f747c',{metalness:0.5,roughness:0.5}),hz=z-back+sh+6;for(const sg of[-1,1]){const b=add(o,new T.BoxGeometry(10,2*sh+14,hz),sup);b.position.set(sg*(hl+10),0,(back-z)/2+(sh+6)/2)}
     if(g.id===motorId){const mb=add(o,memo('wm',()=>new T.CylinderGeometry(26,26,WMOT-6,40).rotateZ(Math.PI/2)),mat('#d7262e',{metalness:0.35,roughness:0.45}));mb.position.x=-sl-(WMOT-6)/2-4;
