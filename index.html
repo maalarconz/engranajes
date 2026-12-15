@@ -1292,6 +1292,9 @@ function init3D(T,OrbitControls,RoomEnvironment){
     add(spin,memo('ws'+g.d,()=>new T.CylinderGeometry(sh,sh,2*sl,20).rotateZ(Math.PI/2)),mat('#c9ced4',{metalness:0.9,roughness:0.25}));
     const sup=mat('#6f747c',{metalness:0.5,roughness:0.5}),hz=z-back+sh+6;for(const sg of[-1,1]){const b=add(o,new T.BoxGeometry(10,2*sh+14,hz),sup);b.position.set(sg*(hl+10),0,(back-z)/2+(sh+6)/2)}
     if(g.id===motorId){const mb=add(o,memo('wm',()=>new T.CylinderGeometry(26,26,WMOT-6,40).rotateZ(Math.PI/2)),mat('#d7262e',{metalness:0.35,roughness:0.45}));mb.position.x=-sl-(WMOT-6)/2-4;
+      // como en 2D: brida gris en la cara del motor y el eje del tornillo entrando en ella
+      const fl=add(o,memo('wmb',()=>new T.CylinderGeometry(15,15,6,32).rotateZ(Math.PI/2)),mat('#9aa0a8',{metalness:0.8,roughness:0.3}));fl.position.x=-sl-3;
+      const se=add(spin,memo('wse'+g.d,()=>new T.CylinderGeometry(sh,sh,14,20).rotateZ(Math.PI/2)),mat('#c9ced4',{metalness:0.9,roughness:0.25}));se.position.x=-sl-5;
       const cp=add(o,memo('wmc',()=>new T.CylinderGeometry(20,20,5,40).rotateZ(Math.PI/2)),mat('#9aa0a8',{metalness:0.8,roughness:0.3}));cp.position.x=-sl-WMOT+1;
       const ft=add(o,memo('wmf',()=>new T.BoxGeometry(WMOT-12,6,60)),mat('#8b9096',{metalness:0.6,roughness:0.4}));ft.position.set(mb.position.x,0,(back-z)/2);ft.scale.z=Math.max(0.1,(z-back)/60)}
     return o}
