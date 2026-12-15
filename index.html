@@ -50,13 +50,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .v3bar{position:absolute;right:10px;top:10px;display:flex;gap:6px}.v3bar button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600}
 .v3hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}.v3msg{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--mute);pointer-events:none}
 .lvcard{padding:10px 16px}.lvt{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:20px;font-weight:600;margin-right:6px}
-.warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
+.warn{position:absolute;left:12px;top:64px;max-width:min(60%,420px);background:var(--motor);color:#fff;padding:6px 34px 6px 10px;border-radius:8px;font-weight:600;font-size:13px;line-height:1.3;display:none;opacity:.92}
+.warn button{position:absolute;right:2px;top:2px;width:30px;height:30px;border:0;background:none;color:#fff;font-size:15px;cursor:pointer;border-radius:6px}.warn button:hover{background:rgba(255,255,255,.2)}
 </style>
 
 <main>
   <section class="stage" id="stage">
     <canvas id="cv" aria-label="Lienzo de engranajes"></canvas>
-    <div class="warn" id="warn"></div>
+    <div class="warn" id="warn"><span id="warnTxt"></span><button id="warnX" aria-label="Ocultar el aviso" title="Ocultar este aviso">✕</button></div>
     <div class="toast" id="toast" role="status"></div>
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
     <input type="text" class="labed" id="dimEd" inputmode="decimal" size="7" aria-label="Valor de la cota en mm" autocomplete="off">
@@ -766,6 +767,7 @@ const HINT_LABEL='Toca cualquier punto del lienzo para colocar una etiqueta y es
 function setLabelMode(on){if(on){setDraw(false);setShapeMode(false)}labelMode=on;$('labBtn').setAttribute('aria-pressed',on);st.classList.toggle('labeling',on);modeHint()}
 const HINT_SHAPE='Dibuja a mano alzada una figura cerrada (triángulo, rectángulo, L, flecha…): al soltar se cierra sola y se simplifica a lados rectos. Después puedes arrastrarla o borrarla con Supr. Es solo un dibujo: no afecta al movimiento.';
 function setShapeMode(on){if(on){setDraw(false);setLabelMode(false)}shapeMode=on;$('shpBtn').setAttribute('aria-pressed',on);st.classList.toggle('shaping',on);modeHint()}
+let warnHide='';// aviso rojo que el usuario ha cerrado (vuelve si cambia)
 let toastT=0;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),3200)}
 function resample(pts,n){const d=[0];for(let i=1;i<pts.length;i++)d.push(d[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
   const tot=d[d.length-1],out=[];let j=0;for(let k=0;k<n;k++){const t=tot*k/n;while(j<d.length-2&&d[j+1]<t)j++;const f=(t-d[j])/((d[j+1]-d[j])||1);
@@ -1013,7 +1015,7 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
   $('rpmR').value=Math.min(rpm,3000);$('rpmN').value=rpm;$('cw').setAttribute('aria-pressed',dir>0);$('ccw').setAttribute('aria-pressed',dir<0);
   $('simV').textContent=Math.round(sim*100)+' %';$('simR').value=Math.round(Math.sqrt(sim)*100);$('play').textContent=playing?'Pausa':'Reanudar';
   const warn=$('warn');const msgs=[];if(wormLock)msgs.push('Tren bloqueado: un tornillo sin fin es irreversible. El tornillo puede mover la corona, pero la corona no puede hacer girar el tornillo: el motor tiene que ir en el tornillo.');else if(locked)msgs.push('Tren bloqueado: las ruedas reciben giros incompatibles (un bucle con un número impar de engranes, o una cadena entre ruedas que ya engranan entre sí)'+(car&&gears.filter(g=>isT(g)&&W.has(g.id)).length>1?'. En el vehículo, los dos neumáticos ruedan sobre el mismo suelo y tienen que avanzar igual de rápido y en el mismo sentido.':'.'));
-  if(car&&stuck)msgs.push(stuckMsg(stuck));if(bad.size)msgs.push('Hay ruedas que chocan (en rojo). Sepáralas o engránalas.');if(mechBad.size)msgs.push('Una cremallera o un cilindro pasa por encima de otra rueda de su mismo plano (en rojo): arrástralo a otra posición o cambia su longitud.');warn.style.display=msgs.length?'block':'none';warn.textContent=msgs.join(' ');
+  if(car&&stuck)msgs.push(stuckMsg(stuck));if(bad.size)msgs.push('Hay ruedas que chocan (en rojo). Sepáralas o engránalas.');if(mechBad.size)msgs.push('Una cremallera o un cilindro choca con otra rueda (en rojo): muévelo un poco.');{const tx=msgs.join(' ');warn.style.display=tx&&tx!==warnHide?'block':'none';$('warnTxt').textContent=tx;if(!tx)warnHide=''}
   const outV=$('outV'),fact=(id,t)=>$(id).textContent=t;queueMicrotask(()=>{$('outMini').textContent=outV.textContent});
   if(!m){outV.textContent='—';fact('outDir','Elige un engranaje motor');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
   else if(!o){outV.textContent='—';fact('outDir','Marca una rueda de salida');fact('ratio','—');fact('torque','—');$('chain').textContent=''}
@@ -1116,7 +1118,7 @@ cv.addEventListener('pointermove',e=>{if(!drag){const r=cv.getBoundingClientRect
     if(isW(h)&&canTouch(g,h)){const{s,t}=wLoc(h,q,g);if(Math.abs(s)<wHL(h)&&Math.abs(Math.abs(t)-touchDist(g,h))<24/view.s){const th=snapW(h,Math.atan2(g.y-q.y,g.x-q.x)),dd=touchDist(g,h);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}continue}
     if(canTouch(g,h)&&Math.abs(d-touchDist(g,h))<24/view.s){const th=Math.atan2(g.y-q.y,g.x-q.x),dd=touchDist(g,h);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}}
   if(!drag.cand&&g.kind==='gear'&&g.parent==null)for(const m of mechs){if(m.type!=='rack'||(m.l0||0)!==(g.l0||0))continue;const e=rkE(m),t=rkT(m),d=(g.x-m.x)*e.x+(g.y-m.y)*e.y,sv=(g.x-m.x)*t.x+(g.y-m.y)*t.y,u=m.u||0;
-    if(Math.abs(d+R(g))<24/view.s&&sv>=u-m.len/2+PITCH&&sv<=u+m.len/2-PITCH){g.x-=(d+R(g))*e.x;g.y-=(d+R(g))*e.y;break}}// se pega a los dientes de la cremallera
+    if(Math.abs(d+R(g))<Math.max(24/view.s,R(g)+1.25*M+RH)&&sv>=u-m.len/2+PITCH&&sv<=u+m.len/2-PITCH){g.x-=(d+R(g))*e.x;g.y-=(d+R(g))*e.y;break}}// se pega a los dientes de la cremallera
   solve()});
 const endDrag=()=>{if(drag&&drag.newLabel){const l=drag.newLabel,isNew=!labels.includes(l);drag=null;setLabelMode(false);if(!isNew){selL=l.id;sel=null}setTimeout(()=>editLabel(l,isNew),0);return}
   if(drag&&drag.lab){drag=null;cv.classList.remove('dragging');return}
@@ -1204,6 +1206,7 @@ $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if
   const tm=e.target.closest('tr[data-mid]');if(tm){selM=+tm.dataset.mid;sel=selL=selS=null;if(level==='basic')setLevel('advanced');dirtyUI=true}});
 $('lvB').onclick=()=>setLevel('basic');$('lvA').onclick=()=>setLevel('advanced');
 $('mDel').onclick=()=>removeMech(mechById(selM));
+$('warnX').onclick=()=>{warnHide=$('warnTxt').textContent;dirtyUI=true};
 $('mFlip').onclick=()=>{const m=mechById(selM);if(!m||m.type!=='rack')return;snapshot();m.th+=Math.PI;m.u=-(m.u||0);m.ph=-(m.ph||0);if(m.gd)m.gd=m.gd.map(v=>-v);changed()};
 {const setM=(k,v)=>{const m=mechById(selM);if(!m)return;const g=m.type==='piston'&&byId(m.g);v=+v;if(!isFinite(v))return;
     if(k==='len'){m.len=Math.max(60,Math.min(1500,Math.round(v)));m.k=null;layout();rackEngage(m)}
