@@ -179,7 +179,7 @@ select{width:100%}
       <div class="row"><label for="mA" id="mALbl">Dirección (°)</label><input type="range" id="mA" min="-180" max="180" step="5"><input type="number" id="mAN" min="-180" max="180" step="1"></div>
       <dl class="facts" id="mFacts"></dl>
       <p class="empty" id="mNote" style="margin-top:8px"></p>
-      <div class="row"><button class="btn" id="mDel" style="flex:1">Eliminar</button></div>
+      <div class="row"><button class="btn" id="mFlip" style="flex:1">⇅ Dientes al otro lado</button><button class="btn" id="mDel" style="flex:1">Eliminar</button></div>
     </div>
 
     <div class="card" id="labCard" hidden>
@@ -353,7 +353,9 @@ function solve(){layout();bad.clear();wormLock=false;const adj=new Map(gears.map
         if(!W.has(v)){W.set(v,nv);BP.set(v,{u,rel});order.push(v);q.push(v)}else if(Math.abs(W.get(v)-nv)>1e-6*Math.max(1,Math.abs(nv)))locked=true;continue}
       const rr=rel==='fric'?OR:R,zu=rr(byId(u)),zv=rr(byId(v));const nv=rel==='mesh'||rel==='fric'||rel==='xbelt'?-W.get(u)*zu/zv:rel==='chain'||rel==='belt'||rel==='ground'?W.get(u)*zu/zv:W.get(u);
       if(!W.has(v)){W.set(v,nv);BP.set(v,{u,rel});order.push(v);q.push(v)}else if(Math.abs(W.get(v)-nv)>1e-6*Math.max(1,Math.abs(nv)))locked=true}}}
-  mechs=mechs.filter(m=>byId(m.g));for(const m of mechs){m.k=null;if(m.type==='piston'){const g=byId(m.g);m.r=Math.max(4,Math.min(m.r,rMax(g)));m.l=Math.max(m.l,lMin(m,g))}}mechHits();
+  mechs=mechs.filter(m=>m.type==='rack'||byId(m.g));for(const m of mechs){m.k=null;
+    if(m.type==='rack'){if(m.x==null){const g=byId(m.g),c=g&&P.get(g.id);if(c){m.x=c.x+R(g)*Math.cos(m.th);m.y=c.y+R(g)*Math.sin(m.th);m.l0=L.get(g.id)}else{m.x=0;m.y=0}}rackEngage(m)}
+    if(m.type==='piston'){const g=byId(m.g);m.r=Math.max(4,Math.min(m.r,rMax(g)));m.l=Math.max(m.l,lMin(m,g))}}mechHits();
   dirtyUI=true}
 function angles(){if(!order.length)return;ANG.set(order[0],A);
   for(let k=1;k<order.length;k++){const v=order[k],{u,rel}=BP.get(v);
@@ -380,9 +382,11 @@ function addMeshed(to,spec){if(!to||!canTouch(to,spec))return;snapshot();const g
   else for(let k=0;k<48;k++){g.th=k*TAU/48;const c=clearance(g);if(c>=4){bt=g.th;best=c;break}if(c>best){best=c;bt=g.th}}
   g.th=bt;sel=g.id;changed()}
 /* ---------- nivel avanzado: cremalleras y bielas con pistón ----------
-   cremallera {type:'rack',g,th,len,u}: barra dentada (mismo módulo) tangente al círculo primitivo del engranaje g en el ángulo th;
-     u = desplazamiento de su centro respecto al punto de contacto, a lo largo de la tangente. Avanza R·Δφ cuando el piñón gira Δφ.
-     Al llegar a un extremo, el motor invierte el sentido (como con finales de carrera).
+   cremallera {type:'rack',x,y,th,len,u,ph,l0}: barra dentada (mismo módulo) cuya línea primitiva pasa por (x,y); th es la normal
+     hacia el cuerpo (los dientes miran hacia −th, donde va el piñón) y t = (−sin th, cos th) la dirección de la barra; u = desplazamiento
+     de su centro a lo largo de t; l0 = plano. Engrana sola con el engranaje del mismo plano tangente a su línea primitiva (g, calculado)
+     y avanza R·Δφ. Va en guías fijas. Los dientes de los extremos van sobre muelles: al final del recorrido la cremallera se para y el
+     piñón sigue girando (salta diente a diente); si el giro cambia de sentido, vuelve.
    pistón {type:'piston',g,th,r,l,a0}: manivela de radio r en la rueda g (desfase a0), biela de longitud l y pistón que desliza
      por un cilindro fijo cuyo eje pasa por el eje de la rueda con dirección th. x = r·cos α + √(l² − r²·sin² α). */
 const RH=12,TAN20=Math.tan(20*Math.PI/180);
@@ -393,46 +397,80 @@ const gAng=g=>ANG.has(g.id)?ANG.get(g.id):(g.rest||0);
 function pst(m,g){const a=gAng(g)+m.a0-m.th,pe=m.r*Math.cos(a),pn=m.r*Math.sin(a),x=pe+Math.sqrt(Math.max(0,m.l*m.l-pn*pn)),pl=pstL(m),pw=pstW(m);
   return{pe,pn,x,pl,pw,rw:rodW(m),xs:m.l-m.r-0.35*pl-4,xe:m.l+m.r+0.65*pl+6}}
 // puntos extremos (en el plano del mecanismo) para encuadrar y para la placa 3D
-function mechPts(m,all){const g=byId(m.g);if(!g||!P.has(g.id))return[];const c=P.get(g.id),cs=Math.cos(m.th),sn=Math.sin(m.th),W2=(x,y)=>({x:c.x+x*cs-y*sn,y:c.y+x*sn+y*cs});
-  if(m.type==='rack'){const r=R(g),a=r-M,b=r+1.25*M+RH,e=all?m.len-PITCH:m.len/2,u=all?0:m.u||0;return[W2(a,u-e),W2(b,u-e),W2(a,u+e),W2(b,u+e)]}// all: todo su recorrido
+const rkE=m=>({x:Math.cos(m.th),y:Math.sin(m.th)}),rkT=m=>({x:-Math.sin(m.th),y:Math.cos(m.th)});
+// proyección sobre la barra del eje del piñón que la mueve (punto de contacto)
+function rkSc(m){const g=m.g!=null&&byId(m.g);if(!g||!P.has(g.id))return null;const c=P.get(g.id),t=rkT(m);return(c.x-m.x)*t.x+(c.y-m.y)*t.y}
+const RG=16;// medio ancho de cada guía
+// guías fijas: a los dos lados del piñón (o repartidas si aún no engrana)
+function rkGuides(m){const g=m.g!=null&&byId(m.g),sc=rkSc(m);if(g&&sc!=null)return[sc-R(g)-M-RG-4,sc+R(g)+M+RG+4];return m.gd||[-m.len*0.3,m.len*0.3]}
+function mechPts(m,all){if(m.type==='rack'){const cs=Math.cos(m.th),sn=Math.sin(m.th),W2=(x,y)=>({x:m.x+x*cs-y*sn,y:m.y+x*sn+y*cs}),u=m.u||0;let lo=u-m.len/2,hi=u+m.len/2;
+    const sc=all?rkSc(m):null;if(sc!=null){lo=Math.min(lo,sc-m.len+PITCH);hi=Math.max(hi,sc+m.len-PITCH)}// all: todo su recorrido
+    return[W2(-M,lo),W2(1.25*M+RH+6,lo),W2(-M,hi),W2(1.25*M+RH+6,hi)]}
+  const g=byId(m.g);if(!g||!P.has(g.id))return[];const c=P.get(g.id),cs=Math.cos(m.th),sn=Math.sin(m.th),W2=(x,y)=>({x:c.x+x*cs-y*sn,y:c.y+x*sn+y*cs});
   const s=pst(m,g),h=s.pw/2+6;return[W2(s.xs,-h),W2(s.xs,h),W2(s.xe+6,-h),W2(s.xe+6,h)]}
-function hitMech(w){for(let i=mechs.length-1;i>=0;i--){const m=mechs[i],g=byId(m.g);if(!g||!P.has(g.id))continue;const c=P.get(g.id),dx=w.x-c.x,dy=w.y-c.y,cs=Math.cos(m.th),sn=Math.sin(m.th),x=dx*cs+dy*sn,y=-dx*sn+dy*cs;
-    if(m.type==='rack'){const r=R(g),u=m.u||0;if(x>=r-M-2&&x<=r+1.25*M+RH+3&&y>=u-m.len/2&&y<=u+m.len/2)return m;continue}
+function hitMech(w){for(let i=mechs.length-1;i>=0;i--){const m=mechs[i],rk=m.type==='rack',g=!rk&&byId(m.g);if(!rk&&(!g||!P.has(g.id)))continue;const c=rk?m:P.get(g.id),dx=w.x-c.x,dy=w.y-c.y,cs=Math.cos(m.th),sn=Math.sin(m.th),x=dx*cs+dy*sn,y=-dx*sn+dy*cs;
+    if(rk){const u=m.u||0;if(x>=-M-2&&x<=1.25*M+RH+3&&y>=u-m.len/2&&y<=u+m.len/2)return m;continue}
     const s=pst(m,g);if(x>=s.xs-3&&x<=s.xe+8&&Math.abs(y)<=s.pw/2+7)return m;if(segDist({x,y},{x:s.pe,y:s.pn},{x:s.x,y:0})<s.rw/2+4/view.s)return m}return null}
-// elige una orientación libre alrededor de la rueda: lejos de otras ruedas del mismo plano y de otros mecanismos de la rueda
+// la cremallera engrana con el engranaje de su plano cuyo círculo primitivo toca su línea primitiva, por el lado de los dientes
+function rackEngage(m){const was=m.g;m.g=null;const e=rkE(m),t=rkT(m),u=m.u||0;
+  for(const g of gears){if(g.kind!=='gear'||L.get(g.id)!==(m.l0||0))continue;const c=P.get(g.id),d=(c.x-m.x)*e.x+(c.y-m.y)*e.y,sv=(c.x-m.x)*t.x+(c.y-m.y)*t.y;
+    if(Math.abs(d+R(g))<1.5&&sv>=u-m.len/2+PITCH*0.5&&sv<=u+m.len/2-PITCH*0.5){m.g=g.id;break}}
+  if(m.g==null&&was!=null)m.gd=[-m.len*0.3,m.len*0.3].map(v=>v+u)}
+// lleva a la tangente exacta un punto P0 de la línea primitiva si hay un engranaje cerca (devuelve el engranaje o null)
+function rackSnap(m,tol){const e=rkE(m),t=rkT(m),u=m.u||0;let best=null,be=tol;
+  for(const g of gears){if(g.kind!=='gear'||L.get(g.id)!==(m.l0||0))continue;const c=P.get(g.id),d=(c.x-m.x)*e.x+(c.y-m.y)*e.y,sv=(c.x-m.x)*t.x+(c.y-m.y)*t.y,er=Math.abs(d+R(g));
+    if(er<be&&sv>=u-m.len/2+PITCH&&sv<=u+m.len/2-PITCH){be=er;best={g,d}}}
+  if(best){m.x+=(best.d+R(best.g))*e.x;m.y+=(best.d+R(best.g))*e.y;return best.g}return null}
 function freeDir(g,m){layout();const c=P.get(g.id),l=L.get(g.id),cand=[Math.PI/2,0,Math.PI,-Math.PI/2,Math.PI/4,3*Math.PI/4,-Math.PI/4,-3*Math.PI/4];let best=-Infinity,bt=cand[0];
-  for(const th of cand){m.th=th;let worst=Infinity;const pts=mechPts(m),cx=pts.reduce((s,p)=>s+p.x,0)/4,cy=pts.reduce((s,p)=>s+p.y,0)/4,
+  for(const th of cand){m.th=th;if(m.type==='rack'){m.x=c.x+R(g)*Math.cos(th);m.y=c.y+R(g)*Math.sin(th)}let worst=Infinity;const pts=mechPts(m),cx=pts.reduce((s,p)=>s+p.x,0)/4,cy=pts.reduce((s,p)=>s+p.y,0)/4,
       a={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2},b={x:(pts[2].x+pts[3].x)/2,y:(pts[2].y+pts[3].y)/2},half=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y)/2;
     for(const h of gears){if(h===g||L.get(h.id)!==l)continue;const q=P.get(h.id);if(Math.hypot(q.x-c.x,q.y-c.y)<1)continue;worst=Math.min(worst,segDist(q,a,b)-OR(h)-half)}
     for(const o of mechs){if(o===m||o.g!==g.id)continue;let d=Math.abs(((th-o.th)%TAU+TAU+Math.PI)%TAU-Math.PI);worst=Math.min(worst,(d-Math.PI/3)*200)}
     if(worst>=6){bt=th;break}if(worst>best){best=worst;bt=th}}
-  m.th=bt}
+  m.th=bt;if(m.type==='rack'){m.x=c.x+R(g)*Math.cos(bt);m.y=c.y+R(g)*Math.sin(bt)}}
 // choques: la cremallera (en todo su recorrido) o el cilindro no pueden pasar por encima de otra rueda de su mismo plano
 const mechBad=new Set();
-function mechHits(){mechBad.clear();for(const m of mechs){const g=byId(m.g);if(!g||!P.has(g.id))continue;const pts=mechPts(m,true);if(pts.length<4)continue;
-    const a={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2},b={x:(pts[2].x+pts[3].x)/2,y:(pts[2].y+pts[3].y)/2},half=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y)/2,c=P.get(g.id);
-    for(const h of gears){if(h===g||L.get(h.id)!==L.get(g.id))continue;const q=P.get(h.id);if(Math.hypot(q.x-c.x,q.y-c.y)<1)continue;if(segDist(q,a,b)<OR(h)+half-1){mechBad.add(m.id);break}}}}
+function mechHits(){mechBad.clear();for(const m of mechs){const rk=m.type==='rack',g=!rk&&byId(m.g);if(!rk&&(!g||!P.has(g.id)))continue;const pts=mechPts(m,true);if(pts.length<4)continue;
+    const a={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2},b={x:(pts[2].x+pts[3].x)/2,y:(pts[2].y+pts[3].y)/2},half=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y)/2,lay=rk?(m.l0||0):L.get(g.id),e=rkE(m);
+    for(const h of gears){if(h===g||L.get(h.id)!==lay)continue;const q=P.get(h.id);
+      if(rk){if(h.kind==='gear'&&Math.abs((q.x-m.x)*e.x+(q.y-m.y)*e.y+R(h))<1.5)continue}else{const c=P.get(g.id);if(Math.hypot(q.x-c.x,q.y-c.y)<1)continue}
+      if(segDist(q,a,b)<OR(h)+half-1){mechBad.add(m.id);break}}}}
+// inclinación de la barra en grados (0 = horizontal), con el eje Y hacia arriba
+const rkDeg=m=>{let d=Math.round(-(m.th-Math.PI/2)*180/Math.PI);d=((d+90)%180+180)%180-90;return d};
 const nextMid=()=>mechs.reduce((a,m)=>Math.max(a,m.id),0)+1;
 function addRack(g,len,noSnap){if(!g)return;if(g.kind!=='gear'){toast('La cremallera tiene dientes: solo engrana con un engranaje.');return}if(!noSnap)snapshot();
-  const m={id:nextMid(),type:'rack',g:g.id,th:Math.PI/2,len:len?Math.max(60,Math.min(1500,Math.round(len/10)*10)):Math.round(Math.max(240,5*R(g))/10)*10,u:0};freeDir(g,m);mechs.push(m);selM=m.id;sel=null;changed()}
+  const m={id:nextMid(),type:'rack',th:Math.PI/2,len:len?Math.max(60,Math.min(1500,Math.round(len/10)*10)):Math.round(Math.max(240,5*R(g))/10)*10,u:0,ph:0,l0:L.get(g.id)||0};freeDir(g,m);mechs.push(m);selM=m.id;sel=null;changed()}
 function addPiston(g,stroke,noSnap){if(!g)return;if(isT(g)||isW(g)){toast('Monta la manivela en una rueda del mecanismo, no en un neumático ni en el tornillo sin fin.');return}if(!noSnap)snapshot();
   const m={id:nextMid(),type:'piston',g:g.id,th:0,r:0,l:0,a0:0};m.r=Math.max(4,Math.min(rMax(g),Math.round(stroke?stroke/2:R(g)*0.55)));if(stroke&&m.r*2<stroke-1)toast('La rueda es pequeña para esa carrera: la manivela queda en r = '+m.r+' mm (carrera '+2*m.r+' mm).');m.l=lMin(m,g)+Math.round(Math.max(20,m.r*0.8));
   freeDir(g,m);m.a0=m.th;mechs.push(m);selM=m.id;sel=null;changed()}
 function removeMech(m){if(!m)return;snapshot();mechs=mechs.filter(x=>x!==m);if(selM===m.id)selM=null;changed()}
-// tras cada fotograma: la cremallera sigue al piñón; si llega a un extremo, el motor invierte el sentido
-function racks(){let flip=false;for(const m of mechs){if(m.type!=='rack')continue;const g=byId(m.g);if(!g)continue;const r=R(g),a=gAng(g);
-    if(m.k==null)m.k=(m.u||0)-r*a;const nu=r*a+m.k,du=nu-(m.u||0);m.u=nu;const lim=m.len/2-PITCH;
-    if(playing&&Math.abs(nu)>lim&&du*nu>0&&W.has(g.id)&&!locked)flip=true}
-  if(flip){rev=-rev;dirtyUI=true}}
-function drawMech(m,g,on){const c=P.get(g.id);if(!c)return;const out=css('--out');ctx.save();ctx.translate(c.x,c.y);ctx.rotate(m.th);ctx.lineJoin='round';
-  if(m.type==='rack'){const r=R(g),u=m.u||0,lo=u-m.len/2,hi=u+m.len/2,x0=r+1.25*M,p=PITCH,ht=p/4-M*TAN20,hr=p/4+1.25*M*TAN20,base=r*(gAng(g)-m.th)+p/2;
-    const pa=new Path2D();pa.rect(x0,lo,RH,m.len);
-    for(let k=Math.ceil((lo+p/2-base)/p);;k++){const y=base+k*p;if(y>hi-p/2)break;pa.moveTo(x0+0.4,y-hr);pa.lineTo(r-M,y-ht);pa.lineTo(r-M,y+ht);pa.lineTo(x0+0.4,y+hr);pa.closePath()}
-    ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=8*view.s;ctx.shadowOffsetY=3;ctx.fillStyle=mechBad.has(m.id)?'#d7262e':'#9aa3ab';ctx.fill(pa,'nonzero');ctx.shadowColor='transparent';
-    const gr=ctx.createLinearGradient(r-M,0,x0+RH,0);gr.addColorStop(0,'rgba(255,255,255,.25)');gr.addColorStop(1,'rgba(0,0,0,.2)');ctx.fillStyle=gr;ctx.fill(pa,'nonzero');
+// tras cada fotograma: la cremallera sigue al piñón; en los extremos los dientes del muelle la paran (el piñón sigue girando)
+function racks(){for(const m of mechs){if(m.type!=='rack')continue;const p=PITCH,g=m.g!=null&&byId(m.g);m.at=0;m.sp=0;
+    if(!g||!P.has(g.id)){m.k=null;m.bs=(m.u||0)+(m.ph||0);continue}
+    const r=R(g),a=gAng(g),sc=rkSc(m);if(m.k==null)m.k=(m.u||0)-r*a;let nu=r*a+m.k;const lo=sc-m.len/2+p,hi=sc+m.len/2-p;
+    if(nu<lo-1e-6||nu>hi+1e-6){nu=Math.max(lo,Math.min(hi,nu));m.k=nu-r*a;m.at=sc>nu?1:-1;const f=((r*a/p)%1+1)%1;m.sp=0.9*M*Math.sin(Math.PI*f)}
+    if(m.at!==m.at0){m.at0=m.at;dirtyUI=true}m.u=nu;if(m.at)m.bs=nu+(m.ph||0);else{m.bs=sc+r*(a-m.th)+p/2;m.ph=((m.bs-nu)%p+p)%p}}}
+// dientes de la cremallera (posición a lo largo de la barra); los de los extremos van sobre muelle (dx = cuánto se hunden)
+function rackTeeth(m){const p=PITCH,u=m.u||0,lo=u-m.len/2,hi=u+m.len/2,bs=m.bs!=null?m.bs:u+(m.ph||0),out=[];
+  for(let k=Math.ceil((lo+p/2-bs)/p-1e-6);;k++){const y=bs+k*p;if(y>hi-p/2+1e-6||out.length>400)break;out.push({y,dx:0,end:false})}
+  if(out.length>1){out[0].end=out[out.length-1].end=true;if(m.at===1)out[out.length-1].dx=m.sp;if(m.at===-1)out[0].dx=m.sp}return out}
+function drawMech(m,g,on){const rk=m.type==='rack',c=rk?m:P.get(g.id);if(!c)return;const out=css('--out');ctx.save();ctx.translate(c.x,c.y);ctx.rotate(m.th);ctx.lineJoin='round';
+  if(rk){const u=m.u||0,lo=u-m.len/2,hi=u+m.len/2,x0=1.25*M,p=PITCH,ht=p/4-M*TAN20,hr=p/4+1.25*M*TAN20,bad=mechBad.has(m.id),col=bad?'#d7262e':'#9aa3ab',T=rackTeeth(m);
+    const pa=new Path2D();pa.rect(x0,lo,RH,m.len);const tooth=(q,y,dx)=>{q.moveTo(x0+0.4+dx,y-hr);q.lineTo(-M+dx,y-ht);q.lineTo(-M+dx,y+ht);q.lineTo(x0+0.4+dx,y+hr);q.closePath()};
+    for(const t of T)if(!t.end)tooth(pa,t.y,0);
+    ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=8*view.s;ctx.shadowOffsetY=3;ctx.fillStyle=col;ctx.fill(pa,'nonzero');ctx.shadowColor='transparent';
+    const gr=ctx.createLinearGradient(-M,0,x0+RH,0);gr.addColorStop(0,'rgba(255,255,255,.25)');gr.addColorStop(1,'rgba(0,0,0,.2)');ctx.fillStyle=gr;ctx.fill(pa,'nonzero');
     ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=1/view.s;ctx.stroke(pa);
+    // dientes de los extremos: van sobre un muelle metido en una ranura del cuerpo
+    for(const t of T){if(!t.end)continue;const sl=RH*0.7;ctx.fillStyle='rgba(30,32,36,.75)';ctx.fillRect(x0,t.y-hr,sl,2*hr);
+      ctx.beginPath();const n=5,x1=x0+0.4+t.dx,x2=x0+sl-0.5;ctx.moveTo(x1,t.y);for(let i=1;i<=n;i++){ctx.lineTo(x1+(x2-x1)*i/n,t.y+(i%2?1:-1)*hr*0.6)}ctx.lineTo(x2,t.y);
+      ctx.strokeStyle='#e0b040';ctx.lineWidth=0.9;ctx.stroke();const q=new Path2D();tooth(q,t.y,t.dx);ctx.fillStyle=col;ctx.fill(q);ctx.fillStyle=gr;ctx.fill(q);ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=1/view.s;ctx.stroke(q)}
     ctx.beginPath();ctx.moveTo(x0+RH*0.5,u-6);ctx.lineTo(x0+RH*0.5,u+6);ctx.strokeStyle=css('--motor');ctx.lineWidth=2.5;ctx.stroke();// marca para ver el avance
-    if(on){ctx.beginPath();ctx.rect(r-M-5/view.s,lo-5/view.s,1.25*M+M+RH+10/view.s,m.len+10/view.s);ctx.strokeStyle=out;ctx.lineWidth=2.5/view.s;ctx.setLineDash([]);ctx.stroke()}
+    // guías fijas: base atornillada detrás de la barra y una pletina que la sujeta por encima
+    for(const gy of rkGuides(m)){ctx.fillStyle='#4f555c';ctx.fillRect(x0+RH,gy-RG,6,2*RG);ctx.fillStyle='rgba(70,76,84,.78)';ctx.fillRect(x0+1,gy-RG*0.45,RH+5,RG*0.9);
+      ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1/view.s;ctx.strokeRect(x0+RH,gy-RG,6,2*RG);ctx.strokeRect(x0+1,gy-RG*0.45,RH+5,RG*0.9);
+      ctx.fillStyle='#c9ced4';for(const k of[-1,1]){ctx.beginPath();ctx.arc(x0+RH+3,gy+k*RG*0.72,1.4,0,TAU);ctx.fill()}}
+    if(on){ctx.beginPath();ctx.rect(-M-5/view.s,lo-5/view.s,1.25*M+M+RH+6+10/view.s,m.len+10/view.s);ctx.strokeStyle=out;ctx.lineWidth=2.5/view.s;ctx.setLineDash([]);ctx.stroke()}
     ctx.restore();return}
   const s=pst(m,g),hw=s.pw/2,wt=3,x1=s.x-0.35*s.pl,x2=s.x+0.65*s.pl;
   // camisa del cilindro (vista en corte), pistón, biela y manivela
@@ -505,7 +543,7 @@ function inPoly(w,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++
 function hitShape(w){for(let i=shapes.length-1;i>=0;i--){const s=shapes[i];if(inPoly(w,s.pts))return s;
     for(let j=0;j<s.pts.length;j++)if(segDist(w,s.pts[j],s.pts[(j+1)%s.pts.length])<7/view.s)return s}return null}
 function removeGear(g){if(car&&isT(g)){toast('Los neumáticos forman parte del vehículo. Para quitarlos, vuelve a «Motor fijo».');return}snapshot();layout();for(const c of gears)if(c.parent===g.id)detach(c);gears=gears.filter(x=>x!==g);chains=chains.map(c=>({...c,m:c.m.filter(i=>i!==g.id)})).filter(c=>c.m.length>=2);
-  mechs=mechs.filter(m=>m.g!==g.id);if(selM!=null&&!mechById(selM))selM=null;
+  mechs=mechs.filter(m=>m.type==='rack'||m.g!==g.id);if(selM!=null&&!mechById(selM))selM=null;
   if(motorId===g.id)motorId=null;if(outId===g.id)outId=null;if(sel===g.id)sel=null;changed()}
 
 /* ---------- ejemplos ---------- */
@@ -764,15 +802,13 @@ function strokeLine(raw){let cx=0,cy=0;raw.forEach(p=>{cx+=p.x;cy+=p.y});cx/=raw
 function strokeMech(raw){const S=strokeLine(raw);if(raw.length<4||S.len<40/view.s){toast('Traza una línea más larga.');return}
   if(S.dev>Math.max(0.25*S.len,12/view.s)){toast(newMech==='rack'?'Para la cremallera, traza una línea recta.':'Para la biela y el pistón, traza una línea recta desde la rueda.');return}
   layout();const n={x:-S.uy,y:S.ux};
-  if(newMech==='rack'){let best=null,be=Infinity;
+  if(newMech==='rack'){let best=null,be=Infinity;// solo la cremallera, tan larga como el trazo; si pasa junto a un engranaje, se coloca para engranar
     for(const g of gears){if(g.kind!=='gear')continue;const q=P.get(g.id),t=(q.x-S.cx)*S.ux+(q.y-S.cy)*S.uy,sd=(q.x-S.cx)*n.x+(q.y-S.cy)*n.y,e=Math.abs(Math.abs(sd)-R(g));
-      if(t<S.lo-R(g)||t>S.hi+R(g))continue;if(e<Math.max(0.6*R(g),30/view.s)&&e<be){be=e;best={g,sd}}}
-    snapshot();let g,th;
-    if(best){g=best.g;const s=best.sd>=0?-1:1;th=Math.atan2(s*n.y,s*n.x)}
-    else{const up=n.y<=0?n:{x:-n.x,y:-n.y},z=20,r=M*z/2;g=addGear({z,x:S.mid.x+up.x*r,y:S.mid.y+up.y*r});th=Math.atan2(-up.y,-up.x);if(motorId==null)motorId=g.id}
-    const len=Math.max(60,Math.min(1500,Math.round(S.len/10)*10)),c=P.get(g.id)||{x:g.x,y:g.y},r=R(g),cp={x:c.x+r*Math.cos(th),y:c.y+r*Math.sin(th)},tv={x:-Math.sin(th),y:Math.cos(th)},lim=len/2-PITCH;
-    const m={id:nextMid(),type:'rack',g:g.id,th,len,u:Math.max(-lim,Math.min(lim,(S.mid.x-cp.x)*tv.x+(S.mid.y-cp.y)*tv.y))};mechs.push(m);selM=m.id;sel=null;changed();
-    toast('Cremallera de '+len+' mm'+(best?' engranada con el engranaje '+g.id:' con un piñón nuevo de Z20')+'.');return}
+      if(t<S.lo+PITCH||t>S.hi-PITCH)continue;if(e<Math.max(0.5*R(g),30/view.s)&&e<be){be=e;best={g,sd}}}
+    snapshot();const dn=n.y>=0?n:{x:-n.x,y:-n.y},sg=best?(best.sd>=0?-1:1):0,th=best?Math.atan2(sg*n.y,sg*n.x):Math.atan2(dn.y,dn.x);
+    const len=Math.max(60,Math.min(1500,Math.round(S.len/10)*10)),m={id:nextMid(),type:'rack',x:S.mid.x,y:S.mid.y,th,len,u:0,ph:0,l0:best?L.get(best.g.id):0};
+    if(best)rackSnap(m,1e9);mechs.push(m);selM=m.id;sel=null;changed();
+    toast('Cremallera de '+len+' mm'+(m.g!=null?', engranada con el engranaje '+m.g:': acércale un engranaje para moverla')+'.');return}
   // biela y pistón: la línea sale de la rueda (manivela) hacia el cilindro
   const inW=p=>gears.filter(g=>!isT(g)&&!isW(g)).map(g=>({g,d:Math.hypot(p.x-P.get(g.id).x,p.y-P.get(g.id).y)})).filter(o=>o.d<OR(o.g)).sort((a,b)=>a.d/OR(a.g)-b.d/OR(b.g))[0];
   let h=inW(S.A),end=S.B;if(!h){h=inW(S.B);end=S.A}
@@ -782,7 +818,7 @@ function strokeMech(raw){const S=strokeLine(raw);if(raw.length<4||S.len<40/view.
   m.r=Math.max(4,Math.min(rMax(g),Math.round((+$('newZ').value||R(g)*1.1)/2)));m.l=Math.max(lMin(m,g),Math.round(dist-m.r-0.65*pstL(m)-12));mechs.push(m);selM=m.id;sel=null;changed();
   toast('Biela y pistón en '+KIND_NAME[g.kind].toLowerCase()+' '+g.id+': carrera '+2*m.r+' mm, biela '+m.l+' mm.')}
 function addMechWithWheel(){const v=+$('newZ').value||0,cen=toCar({x:(cw/2-view.x)/view.s,y:(ch/2-view.y)/view.s});snapshot();
-  if(newMech==='rack'){const g=addGear({z:20,x:cen.x,y:cen.y-40});if(motorId==null)motorId=g.id;layout();addRack(g,v||300,true);return}
+  if(newMech==='rack'){const len=Math.max(60,Math.min(1500,Math.round((v||300)/10)*10)),m={id:nextMid(),type:'rack',x:cen.x,y:cen.y,th:Math.PI/2,len,u:0,ph:0,l0:0};mechs.push(m);selM=m.id;sel=null;changed();toast('Cremallera suelta de '+len+' mm: acércale un engranaje (o arrástrala hasta uno) para que engrane.');return}
   const r=Math.max(4,Math.min(200,(v||60)/2)),z=Math.max(30,Math.ceil(2*(r/0.8+1.6*M+1)/M));const g=addGear({z,x:cen.x-80,y:cen.y});if(motorId==null)motorId=g.id;layout();addPiston(g,2*r,true)}
 function finishStroke(raw){raw=raw.map(toCar);if(newMech){strokeMech(raw);return}const enc=enclosedGears(raw);if(enc.err){toast(enc.err);return}
   if(enc.length>=2){snapshot();const id=chains.reduce((m,c)=>Math.max(m,c.id),0)+1,belt=enc.kind==='pulley',nm=belt?'Correa':'Cadena';
@@ -870,7 +906,7 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
   ctx.save();if(car){ctx.translate(car.dx+jx,pose?-pose.lift:0);if(pose&&pose.a){ctx.translate(pose.px,pose.py);ctx.rotate(pose.a);ctx.translate(-pose.px,-pose.py)}}// todo el mecanismo va montado en el chasis
   if(car)drawCar();
   const chainLayer=c=>{const geo=CG.get(c.id);return geo&&geo.eng.length?Math.max(...geo.eng.map(id=>L.get(id))):0};
-  const layers=[...new Set([...gears.map(g=>L.get(g.id)),...chains.map(chainLayer)])].sort((x,y)=>x-y);
+  const layers=[...new Set([...gears.map(g=>L.get(g.id)),...chains.map(chainLayer),...mechs.filter(m=>m.type==='rack').map(m=>m.l0||0)])].sort((x,y)=>x-y);
   for(const lay of layers){
   for(const g of list){if(L.get(g.id)!==lay||isW(g))continue;const p=P.get(g.id),{pa,hub}=isT(g)?tirePath(g.d):isF(g)?frictionPath(g.d):isP(g)?pulleyPath(g.d):gearPath(g.z),a=ANG.has(g.id)?ANG.get(g.id):(g.rest||0);
     ctx.save();ctx.translate(p.x,p.y);ctx.rotate(a);
@@ -900,7 +936,8 @@ function draw(){const paper=css('--paper'),grid=css('--grid'),ink=css('--ink'),m
     if(g.id===motorId)ring(mot,[8,5]);if(g.id===outId)ring(out,[2,4]);if(g.id===sel)ring(ink,[])}
   for(const g of list)if(L.get(g.id)===lay&&isW(g))drawWorm(g,mot,out,ink);// el tornillo tapa los dientes de la corona que abraza
   for(const c of chains){if(car&&trackChain(c))continue;const geo=CG.get(c.id);if(c.type==='belt'?geo&&geo.eng.some(id=>L.get(id)===lay):chainLayer(c)===lay)drawChain(c,lay)}
-  for(const m of mechs){const g=byId(m.g);if(g&&L.get(g.id)===lay)drawMech(m,g,m.id===selM)}}
+  for(const m of mechs)if(m.type==='rack'&&(m.l0||0)===lay)drawMech(m,null,m.id===selM)}
+  for(const m of mechs){const g=m.type==='piston'&&byId(m.g);if(g)drawMech(m,g,m.id===selM)}// el pistón va en un plano por delante de su rueda y de la cadena
   if(car)for(const c of chains)if(trackChain(c))drawTracks(c);
   if(preview){const{x,y,r}=preview;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=out;ctx.lineWidth=2/view.s;ctx.stroke();ctx.setLineDash([])}
   ctx.restore();
@@ -1012,20 +1049,21 @@ function ui(){const m=motorId!=null&&byId(motorId),o=outId!=null&&byId(outId);
     $('bMesh').title=mOK?'':'Un engranaje solo engrana con engranajes, una rueda de fricción solo toca otras de fricción o un neumático, y una polea se une por correa'}
   $('tb').innerHTML=gears.map(g=>{const w=speed(g.id),con=W.has(g.id);
     return `<tr data-id="${g.id}" class="${g.id===sel?'on':''}"><td><span class="sw" style="background:${g.color}"></span>Rueda ${g.id}</td><td class="n">${isW(g)?g.z+(g.z>1?' entradas':' entrada'):isD(g)?'Ø '+g.d+' mm':'Z '+g.z}</td><td class="n">${con?(locked?'0':fmtRpm(w)):'—'}</td><td>${con&&!locked&&w?(w>0?'↻ horario':'↺ antihorario'):'—'}</td><td>${g.id===motorId?'Motor'+(isW(g)?' · tornillo sin fin':''):g.id===outId?'Salida':isW(g)?'Tornillo sin fin':isT(g)?'Neumático del vehículo':g.parent==null?'Suelta':g.rel==='axle'?'Mismo eje que '+g.parent:(byId(g.parent)&&contactRel(byId(g.parent),g)==='fric'?'Fricción con ':byId(g.parent)&&isW(byId(g.parent))?'Corona del tornillo ':'Engrana con ')+g.parent}${isF(g)?' · fricción':''}${chains.some(c=>c.m.includes(g.id)&&c.type!=='belt')?' · cadena':''}${chains.some(c=>c.m.includes(g.id)&&c.type==='belt')?' · correa':''}</td></tr>`}).join('')+mechs.map(m=>{const g=byId(m.g),w=speed(m.g),n=Math.abs(w),con=W.has(m.g)&&!locked&&n>0,rk=m.type==='rack';
-    return `<tr data-mid="${m.id}" class="${m.id===selM?'on':''}"><td><span class="sw" style="background:#9aa3ab;border-radius:2px"></span>${rk?'Cremallera':'Pistón'} ${m.id}</td><td class="n">${rk?'L '+m.len+' mm':'carrera '+nf(2*m.r,0)+' mm'}</td><td class="n">${con?(rk?nf(n*TAU/60*R(g),0)+' mm/s':fmtRpm(w)+' ciclos/min'):'—'}</td><td>${con?'↔ vaivén':'—'}</td><td>${rk?'Engrana con '+m.g:'Biela en la rueda '+m.g}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
+    return `<tr data-mid="${m.id}" class="${m.id===selM?'on':''}"><td><span class="sw" style="background:#9aa3ab;border-radius:2px"></span>${rk?'Cremallera':'Pistón'} ${m.id}</td><td class="n">${rk?'L '+m.len+' mm':'carrera '+nf(2*m.r,0)+' mm'}</td><td class="n">${con?(rk?(m.at?'0 (en el muelle)':nf(n*TAU/60*R(g),0)+' mm/s'):fmtRpm(w)+' ciclos/min'):'—'}</td><td>${con?'↔ vaivén':'—'}</td><td>${rk?(m.g!=null?'Engrana con '+m.g:'Sin piñón'):'Biela en la rueda '+m.g}</td></tr>`}).join('')||'<tr><td colspan="5">No hay ruedas. Carga un ejemplo o añade una.</td></tr>';
   $('lvB').setAttribute('aria-pressed',level==='basic');$('lvA').setAttribute('aria-pressed',level!=='basic');$('tAdv').style.display=level==='basic'?'none':'flex';
   if(g&&newMech){const ok=newMech==='rack'?g.kind==='gear':!isT(g)&&!isW(g);$('bMesh').disabled=!ok;$('bAxle').disabled=true;$('bMesh').textContent=newMech==='rack'?'+ Engranar cremallera':'+ Biela en esta rueda';
     $('bMesh').title=ok?'':newMech==='rack'?'La cremallera tiene dientes: solo engrana con un engranaje':'La manivela no va en un neumático ni en el tornillo sin fin'}
   const mm=level!=='basic'&&selM!=null&&mechById(selM);$('mechCard').hidden=!mm;
-  if(mm){const mg=byId(mm.g),rk=mm.type==='rack',w=speed(mg.id),n=Math.abs(w),con=W.has(mg.id)&&!locked&&n>0,set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};
+  if(mm){const mg=mm.g!=null&&byId(mm.g),rk=mm.type==='rack',w=mg?speed(mg.id):0,n=Math.abs(w),con=!!mg&&W.has(mg.id)&&!locked&&n>0,set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};
     $('mechName').textContent=(rk?'Cremallera ':'Biela y pistón ')+mm.id;$('mLenRow').style.display=rk?'flex':'none';$('mRRow').style.display=rk?'none':'flex';$('mLRow').style.display=rk?'none':'flex';
-    $('mALbl').textContent=rk?'Posición alrededor del piñón (°; 0 = a la derecha, 90 = arriba, −90 = abajo). También puedes arrastrarla.':'Dirección del cilindro (°; 0 = a la derecha, 90 = arriba). También puedes arrastrarlo.';
-    const deg=Math.round(-mm.th*180/Math.PI),dg=((deg+180)%360+360)%360-180;set('mA',dg);set('mAN',dg);
+    $('mALbl').textContent=rk?'Inclinación de la cremallera (°; 0 = horizontal). Arrástrala para moverla: junto a un engranaje se coloca sola para engranar.':'Dirección del cilindro (°; 0 = a la derecha, 90 = arriba). También puedes arrastrarlo.';
+    const dg=rk?rkDeg(mm):(((Math.round(-mm.th*180/Math.PI)+180)%360+360)%360-180);set('mA',dg);set('mAN',dg);$('mFlip').style.display=rk?'block':'none';
     const facts=[],F=(a,b)=>facts.push('<dt>'+a+'</dt><dd>'+b+'</dd>');
-    if(rk){set('mLen',mm.len);set('mLenN',mm.len);const r=R(mg),v=n*TAU/60*r;
-      F('Piñón','Engranaje '+mg.id+' · Z'+mg.z);F('Avance por vuelta (π·d)',fmtMm(Math.PI*2*r));F('Recorrido útil',fmtMm(mm.len-2*PITCH));
-      F('Velocidad lineal',con?nf(v,v>=100?0:1)+' mm/s':'parada');if(con)F('Ida y vuelta cada',nf(2*(mm.len-2*PITCH)/v,1)+' s');
-      $('mNote').textContent='Al llegar a un extremo de la cremallera, el motor invierte su giro (como si tuviera finales de carrera) y la cremallera vuelve.'}
+    if(rk){set('mLen',mm.len);set('mLenN',mm.len);
+      if(mg){const r=R(mg),v=n*TAU/60*r;F('Piñón','Engranaje '+mg.id+' · Z'+mg.z);F('Avance por vuelta (π·d)',fmtMm(Math.PI*2*r));F('Recorrido útil',fmtMm(mm.len-2*PITCH));
+        F('Velocidad lineal',!con?'parada':mm.at?'0: está en el muelle del final':nf(v,v>=100?0:1)+' mm/s')}
+      else F('Piñón','ninguno');
+      $('mNote').textContent=mg?'Los dientes de los extremos van sobre un muelle: al final del recorrido la cremallera se para y el piñón sigue girando, saltando diente a diente. Si el motor cambia de sentido, la cremallera vuelve.':'Acerca un engranaje a los dientes (o arrastra la cremallera hasta uno): se coloca solo para engranar. Los dientes de los extremos llevan muelle para que se pare al final del recorrido.'}
     else{Object.assign($('mR'),{max:rMax(mg)});Object.assign($('mRN'),{max:rMax(mg)});set('mR',mm.r);set('mRN',mm.r);const lm=lMin(mm,mg);Object.assign($('mL'),{min:lm,max:Math.max(lm+400,800)});Object.assign($('mLN'),{min:lm});set('mL',mm.l);set('mLN',mm.l);
       F('Manivela en',KIND_NAME[mg.kind]+' '+mg.id);F('Carrera del pistón (2·r)',fmtMm(2*mm.r));F('Relación biela/manivela',nf(mm.l/mm.r,2));
       F('Ciclos',con?nf(n,n>=100?0:1)+' por minuto':'parado');if(con)F('Velocidad media del pistón',nf(2*2*mm.r*n/60,0)+' mm/s');
@@ -1061,6 +1099,8 @@ cv.addEventListener('pointermove',e=>{if(!drag){const r=cv.getBoundingClientRect
   if(drag.shp){const w=toWorld(e);if(!drag.moved){drag.moved=true;snapshot()}const dx=w.x-drag.lx,dy=w.y-drag.ly;drag.lx=w.x;drag.ly=w.y;for(const p of drag.shp.pts){p.x+=dx;p.y+=dy}dirtySave=true;return}
   if(drag.lab){const w=toWorld(e);if(!drag.moved){drag.moved=true;snapshot()}drag.lab.x=w.x-drag.ox;drag.lab.y=w.y-drag.oy;dirtySave=true;return}
   if(drag.pan){view.x=drag.vx+e.clientX-drag.sx;view.y=drag.vy+e.clientY-drag.sy;return}
+  if(drag.mech&&drag.mech.type==='rack'){const m=drag.mech,w=toCar(toWorld(e));if(!drag.moved){drag.moved=true;snapshot();drag.ox=w.x-m.x;drag.oy=w.y-m.y}
+    m.x=w.x-drag.ox;m.y=w.y-drag.oy;m.k=null;layout();rackSnap(m,24/view.s);rackEngage(m);mechHits();dirtySave=true;dirtyUI=true;return}
   if(drag.mech){const m=drag.mech,g=byId(m.g);if(!g)return;const w=toCar(toWorld(e)),c=P.get(g.id);if(Math.hypot(w.x-c.x,w.y-c.y)<R(g)*0.5)return;if(!drag.moved){drag.moved=true;snapshot()}
     let th=Math.atan2(w.y-c.y,w.x-c.x);const q=Math.round(th/(Math.PI/4))*(Math.PI/4);if(Math.abs(th-q)<0.07)th=q;// se pega a múltiplos de 45°
     m.th=th;m.k=null;layout();mechHits();dirtySave=true;dirtyUI=true;return}
@@ -1075,11 +1115,13 @@ cv.addEventListener('pointermove',e=>{if(!drag){const r=cv.getBoundingClientRect
     if(d<16/view.s&&!isW(h)){drag.cand={h,rel:'axle'};preview={x:q.x,y:q.y,r:R(g)};break}
     if(isW(h)&&canTouch(g,h)){const{s,t}=wLoc(h,q,g);if(Math.abs(s)<wHL(h)&&Math.abs(Math.abs(t)-touchDist(g,h))<24/view.s){const th=snapW(h,Math.atan2(g.y-q.y,g.x-q.x)),dd=touchDist(g,h);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}continue}
     if(canTouch(g,h)&&Math.abs(d-touchDist(g,h))<24/view.s){const th=Math.atan2(g.y-q.y,g.x-q.x),dd=touchDist(g,h);drag.cand={h,rel:'mesh',th};preview={x:q.x+dd*Math.cos(th),y:q.y+dd*Math.sin(th),r:R(g)};break}}
+  if(!drag.cand&&g.kind==='gear'&&g.parent==null)for(const m of mechs){if(m.type!=='rack'||(m.l0||0)!==(g.l0||0))continue;const e=rkE(m),t=rkT(m),d=(g.x-m.x)*e.x+(g.y-m.y)*e.y,sv=(g.x-m.x)*t.x+(g.y-m.y)*t.y,u=m.u||0;
+    if(Math.abs(d+R(g))<24/view.s&&sv>=u-m.len/2+PITCH&&sv<=u+m.len/2-PITCH){g.x-=(d+R(g))*e.x;g.y-=(d+R(g))*e.y;break}}// se pega a los dientes de la cremallera
   solve()});
 const endDrag=()=>{if(drag&&drag.newLabel){const l=drag.newLabel,isNew=!labels.includes(l);drag=null;setLabelMode(false);if(!isNew){selL=l.id;sel=null}setTimeout(()=>editLabel(l,isNew),0);return}
   if(drag&&drag.lab){drag=null;cv.classList.remove('dragging');return}
   if(drag&&drag.obs){drag=null;cv.classList.remove('dragging');return}
-  if(drag&&drag.mech){drag=null;cv.classList.remove('dragging');return}
+  if(drag&&drag.mech){const mv=drag.moved;drag=null;cv.classList.remove('dragging');if(mv)changed();return}
   if(drag&&drag.shp){drag=null;cv.classList.remove('dragging');return}
   if(drag&&drag.draw){const pts=stroke,sh=drag.shape;stroke=[];drag=null;if(sh){setShapeMode(false);finishShape(pts)}else finishStroke(pts);return}
   if(drag&&drag.g&&drag.cand){const g=drag.g,c=drag.cand;g.parent=c.h.id;g.rel=c.rel;if(c.th!=null)g.th=c.th}
@@ -1137,10 +1179,10 @@ $('zR').onpointerdown=()=>snapshot();$('zN').onfocus=()=>snapshot();
 $('zR').oninput=e=>setZ(e.target.value);$('zN').onchange=e=>setZ(e.target.value);
 const newZ=()=>Math.max(6,Math.min(200,Math.round(+$('newZ').value||30)));
 const newSpec=()=>newKind!=='gear'?{kind:newKind,d:Math.max(10,Math.min(600,Math.round(+$('newZ').value||100))),color:(newKind==='friction'?FCOL:PCOL)[ci%4]}:{kind:'gear',z:newZ()};
-const HINT_MECH={rack:'Cremallera: toca un engranaje y pulsa «+ Engranar cremallera», o con ✎ Dibujar traza una línea recta junto a un engranaje (si no hay ninguno, se crea su piñón).',
+const HINT_MECH={rack:'Cremallera: con ✎ Dibujar traza una línea recta tan larga como la quieras (junto a un engranaje, engrana sola), o toca un engranaje y pulsa «+ Engranar cremallera».',
   piston:'Biela y pistón: toca una rueda y pulsa «+ Biela en esta rueda», o con ✎ Dibujar traza una línea que salga de la rueda hacia donde quieras el cilindro.'};
 function setKind(k){const mk=k==='rack'||k==='piston';newMech=mk?k:null;if(!mk)newKind=k;$('tGear').setAttribute('aria-pressed',!mk&&k==='gear');$('tPulley').setAttribute('aria-pressed',k==='pulley');$('tFric').setAttribute('aria-pressed',k==='friction');
-  $('tRack').setAttribute('aria-pressed',k==='rack');$('tPist').setAttribute('aria-pressed',k==='piston');$('bAdd').textContent=k==='rack'?'Añadir con su piñón':k==='piston'?'Añadir con su rueda':'Añadir rueda suelta';
+  $('tRack').setAttribute('aria-pressed',k==='rack');$('tPist').setAttribute('aria-pressed',k==='piston');$('bAdd').textContent=k==='rack'?'Añadir cremallera suelta':k==='piston'?'Añadir con su rueda':'Añadir rueda suelta';
   if(mk){$('newLbl').textContent=k==='rack'?'Cremallera nueva: longitud (mm)':'Pistón nuevo: carrera (mm)';Object.assign($('newZ'),k==='rack'?{min:60,max:1500,step:10,value:300}:{min:8,max:400,step:2,value:60});toast(HINT_MECH[k]);dirtyUI=true;return}
   $('newLbl').textContent=k==='gear'?'Rueda nueva: dientes':k==='pulley'?'Rueda nueva: diámetro de la polea (mm)':'Rueda nueva: diámetro de la rueda de fricción (mm)';
   Object.assign($('newZ'),k==='gear'?{min:6,max:200,step:1,value:30}:{min:10,max:600,step:5,value:100});dirtyUI=true}
@@ -1162,11 +1204,12 @@ $('tb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-id]');if
   const tm=e.target.closest('tr[data-mid]');if(tm){selM=+tm.dataset.mid;sel=selL=selS=null;if(level==='basic')setLevel('advanced');dirtyUI=true}});
 $('lvB').onclick=()=>setLevel('basic');$('lvA').onclick=()=>setLevel('advanced');
 $('mDel').onclick=()=>removeMech(mechById(selM));
-{const setM=(k,v)=>{const m=mechById(selM);if(!m)return;const g=byId(m.g);v=+v;if(!isFinite(v))return;
-    if(k==='len'){m.len=Math.max(60,Math.min(1500,Math.round(v)));const lim=m.len/2-PITCH;m.u=Math.max(-lim,Math.min(lim,m.u||0));m.k=null}
+$('mFlip').onclick=()=>{const m=mechById(selM);if(!m||m.type!=='rack')return;snapshot();m.th+=Math.PI;m.u=-(m.u||0);m.ph=-(m.ph||0);if(m.gd)m.gd=m.gd.map(v=>-v);changed()};
+{const setM=(k,v)=>{const m=mechById(selM);if(!m)return;const g=m.type==='piston'&&byId(m.g);v=+v;if(!isFinite(v))return;
+    if(k==='len'){m.len=Math.max(60,Math.min(1500,Math.round(v)));m.k=null;layout();rackEngage(m)}
     else if(k==='r'){m.r=Math.max(4,Math.min(rMax(g),Math.round(v)));m.l=Math.max(m.l,lMin(m,g))}
     else if(k==='l')m.l=Math.max(lMin(m,g),Math.min(1500,Math.round(v)));
-    else if(k==='a'){const th=-v*Math.PI/180;m.th=th;m.k=null}
+    else if(k==='a'){if(m.type==='rack'){m.th+=(rkDeg(m)-v)*Math.PI/180;m.k=null;layout();rackEngage(m)}else{m.th=-v*Math.PI/180;m.k=null}}
     layout();mechHits();dirtySave=true;dirtyUI=true};
   for(const[id,k]of[['mLen','len'],['mR','r'],['mL','l'],['mA','a']]){$(id).onpointerdown=()=>snapshot();$(id).oninput=e=>setM(k,e.target.value);$(id+'N').onfocus=()=>snapshot();$(id+'N').onchange=e=>setM(k,e.target.value)}}
 let labOld='';$('labTxt').onfocus=()=>{snapshot();const l=labById(selL);labOld=l?l.text:''};
@@ -1199,7 +1242,7 @@ async function isKey(t){try{t=(t||'').trim().toLowerCase();if(!t||t.length>40||!
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');return h===KEY_H||h===KEY_TMP_H}catch(e){return false}}
 function unlockSave(){$('saveBtn').hidden=false;$('openBtn').hidden=false;toast('Abrir y guardar ficheros activado: botones «📂 Abrir…» y «💾 Guardar…» en Ejemplos (o Ctrl+S). Se ocultarán al recargar la página.')}
 try{sessionStorage.removeItem('engranajes-sv')}catch(e){}// el desbloqueo no sobrevive a una recarga
-function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car,mechs:mechs.map(({k,...m})=>m)},null,1)}
+function designJSON(){return JSON.stringify({app:'engranajes',version:1,saved:new Date().toISOString(),gears,chains,labels,shapes,nid,motorId,outId,rpm,dir,ci,sim,car,mechs:mechs.map(({k,at,at0,sp,bs,...m})=>m.type==='rack'?(({g,...r})=>r)(m):m)},null,1)}
 async function saveFile(){if($('saveBtn').hidden)return;const txt=designJSON(),d=new Date(),p=n=>String(n).padStart(2,'0');
   const name=`engranajes-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
   if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Diseño de engranajes',accept:{'application/json':['.json']}}]});
@@ -1228,9 +1271,12 @@ function parseDesign(txt){let o;try{o=JSON.parse(txt)}catch(e){throw Error('El f
   const ref=v=>v==null?null:ids.has(v)?v:no('motor o salida en una rueda que no existe');
   let cr=null;if(o.car!=null){if(typeof o.car!=='object'||!num(o.car.ground))no('datos del vehículo incorrectos');cr={ground:o.car.ground,dx:opt(o.car.dx,0),obst:(o.car.obst==null?[]:Array.isArray(o.car.obst)?o.car.obst:no('lista de obstáculos incorrecta')).map((b,i)=>{
     if(!b||!['step','ramp','rock','ditch'].includes(b.type)||!num(b.x)||!num(b.w)||!num(b.h)||b.w<=0||b.h<=0||b.w>5000||b.h>5000)no('obstáculo incorrecto');return{id:Number.isInteger(b.id)?b.id:i+1,type:b.type,x:b.x,w:b.w,h:b.h}})}}
-  const Mc=(o.mechs==null?[]:Array.isArray(o.mechs)?o.mechs:no('lista de mecanismos incorrecta')).map((m,i)=>{if(!m||!['rack','piston'].includes(m.type)||!ids.has(m.g))no('cremallera o pistón incorrecto');
-    const g=G.find(x=>x.id===m.g),id=Number.isInteger(m.id)?m.id:i+1;
-    if(m.type==='rack'){if(g.kind!=='gear')no('una cremallera solo engrana con un engranaje');return{id,type:'rack',g:m.g,th:opt(m.th,Math.PI/2),len:Math.max(60,Math.min(1500,opt(m.len,240))),u:opt(m.u,0)}}
+  const Mc=(o.mechs==null?[]:Array.isArray(o.mechs)?o.mechs:no('lista de mecanismos incorrecta')).map((m,i)=>{if(!m||!['rack','piston'].includes(m.type))no('cremallera o pistón incorrecto');
+    const id=Number.isInteger(m.id)?m.id:i+1;
+    if(m.type==='rack'){const r={id,type:'rack',th:opt(m.th,Math.PI/2),len:Math.max(60,Math.min(1500,opt(m.len,240))),u:opt(m.u,0),ph:opt(m.ph,0),l0:Number.isInteger(m.l0)?m.l0:0};
+      if(num(m.x)&&num(m.y)){r.x=m.x;r.y=m.y}else{if(!ids.has(m.g)||G.find(x=>x.id===m.g).kind!=='gear')no('cremallera sin posición');r.g=m.g}// formato antiguo: pegada a su engranaje
+      if(Array.isArray(m.gd)&&m.gd.length===2&&m.gd.every(num))r.gd=m.gd;return r}
+    if(!ids.has(m.g))no('pistón en una rueda que no existe');const g=G.find(x=>x.id===m.g);
     if(g.kind==='tire'||g.kind==='worm')no('una manivela no puede ir en un neumático ni en un tornillo');return{id,type:'piston',g:m.g,th:opt(m.th,0),r:Math.max(4,Math.min(1000,opt(m.r,20))),l:Math.max(10,Math.min(3000,opt(m.l,100))),a0:opt(m.a0,0)}});
   const maxId=G.reduce((m,g)=>Math.max(m,g.id),0);
   return{gears:G,chains:C,labels:Lb,shapes:S,motorId:ref(o.motorId),outId:ref(o.outId),rpm:Math.max(1,Math.min(10000,opt(o.rpm,60))),dir:o.dir===-1?-1:1,
@@ -1380,21 +1426,24 @@ function init3D(T,OrbitControls,RoomEnvironment){
     const OC={step:'#a3a39c',ramp:'#b8925e',rock:'#8f8a82'};for(const o of car.obst||[]){if(o.type==='ditch')continue;const a=o.x,b=a+oSpan(o);
       slab(x=>{if(o.type==='rock'){const u=(x-a)/o.w*2-1;return o.h*Math.sqrt(Math.max(0,1-u*u))}if(o.type==='ramp'){const t=x-a;return t<o.w?o.h*t/o.w:t<o.w+RT?o.h:o.h*(b-x)/o.w}return o.h},mat(OC[o.type],{metalness:0,roughness:0.95}),a,b)}}
   // cremallera y biela con pistón, en el plano de su rueda (la biela, delante de la cara de la rueda)
-  function mech3D(m,grp){const g=byId(m.g);if(!g||!P.has(g.id))return;const c=P.get(g.id),o=new T.Group();o.position.set(c.x,-c.y,ZD.get(g.id));o.rotation.z=-m.th;grp.add(o);
+  function mech3D(m,grp){const rk=m.type==='rack',g=m.g!=null&&byId(m.g);if(!rk&&(!g||!P.has(g.id)))return;const c=rk?m:P.get(g.id),o=new T.Group();o.position.set(c.x,-c.y,g&&ZD.has(g.id)?ZD.get(g.id):(m.l0||0)*GAP);o.rotation.z=-m.th;grp.add(o);
     const add=(geo,mt)=>{const x=new T.Mesh(geo,mt);x.castShadow=x.receiveShadow=true;o.add(x);return x},steel=mat('#9aa3ab',{metalness:0.7,roughness:0.35});
-    if(m.type==='rack'){const r=R(g),p=PITCH,x0=r+1.25*M,ht=p/4-M*TAN20,hr=p/4+1.25*M*TAN20;
+    if(m.type==='rack'){const p=PITCH,x0=1.25*M,ht=p/4-M*TAN20,hr=p/4+1.25*M*TAN20;
       const body=add(memo('rb',()=>new T.BoxGeometry(RH,1,THK)),steel);body.position.x=x0+RH/2;
-      const tg=memo('rt'+r,()=>{const sh=new T.Shape();sh.moveTo(x0+0.5,-hr);sh.lineTo(r-M,-ht);sh.lineTo(r-M,ht);sh.lineTo(x0+0.5,hr);sh.closePath();return ext(sh,THK)});
+      const tg=memo('rt0',()=>{const sh=new T.Shape();sh.moveTo(x0+0.5,-hr);sh.lineTo(-M,-ht);sh.lineTo(-M,ht);sh.lineTo(x0+0.5,hr);sh.closePath();return ext(sh,THK)});
       const n=Math.ceil(m.len/p)+2,im=new T.InstancedMesh(tg,steel,n);im.castShadow=true;o.add(im);
       const mk=add(memo('rm',()=>new T.BoxGeometry(2,12,THK+0.6)),mat('#d7262e',{metalness:0,roughness:0.6}));mk.position.x=x0+RH/2;
-      V.dyn.push(()=>{const u=m.u||0,lo=u-m.len/2,hi=u+m.len/2,base=r*(gAng(g)-m.th)+p/2;body.scale.y=m.len;body.position.y=-u;mk.position.y=-u;
-        let k=Math.ceil((lo+p/2-base)/p);for(let i=0;i<n;i++,k++){const y=base+k*p,ok=y<=hi-p/2+1e-6;dummy.position.set(0,-y,0);dummy.rotation.set(0,0,0);dummy.scale.setScalar(ok?1:0);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix)}
+      // guías: base hasta la placa y pletina por delante de la barra
+      const gm=mat('#4f555c',{metalness:0.5,roughness:0.5});for(const gy of rkGuides(m)){const dep=THK/2+o.position.z+GAP+3;const b1=add(new T.BoxGeometry(6,2*RG,dep),gm);b1.position.set(x0+RH+3,-gy,THK/2-dep/2+1);
+        const b2=add(new T.BoxGeometry(RH+6,RG*0.9,2),gm);b2.position.set(x0+RH/2+3,-gy,THK/2+1.6)}
+      V.dyn.push(()=>{const u=m.u||0,Tt=rackTeeth(m);body.scale.y=m.len;body.position.y=-u;mk.position.y=-u;
+        for(let i=0;i<n;i++){const t=Tt[i];dummy.position.set(t?t.dx:0,t?-t.y:0,0);dummy.rotation.set(0,0,0);dummy.scale.setScalar(t?1:0);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix)}
         dummy.scale.setScalar(1);im.instanceMatrix.needsUpdate=true});return}
-    const s0=pst(m,g),zr=THK/2+4+s0.pw/2*0.15,sr=s0.pw/2+3,sl=s0.xe-s0.xs,rw=s0.rw;
+    const s0=pst(m,g),sr=s0.pw/2+3,zr=THK/2+7+sr,sl=s0.xe-s0.xs,rw=s0.rw;// camisa entera por delante de la rueda y de su cadena o correa
     // camisa abierta por delante para ver el pistón, culata y soporte hasta la placa
     const sv=add(new T.CylinderGeometry(sr,sr,sl,40,1,true,Math.PI/2,Math.PI).rotateZ(-Math.PI/2),mat('#7d8791',{metalness:0.6,roughness:0.45,side:T.DoubleSide}));sv.position.set((s0.xs+s0.xe)/2,0,zr);
     const hd=add(new T.CylinderGeometry(sr+1.5,sr+1.5,6,40).rotateZ(-Math.PI/2),mat('#6b747d',{metalness:0.6,roughness:0.45}));hd.position.set(s0.xe+3,0,zr);
-    const dep=zr-sr+GAP;if(dep>2){const sp=add(new T.BoxGeometry(sl*0.5,10,dep),mat('#6b747d',{metalness:0.5,roughness:0.5}));sp.position.set((s0.xs+s0.xe)/2,0,-GAP+dep/2)}
+    const dep=zr-sr+GAP;if(dep>2){const sp=add(new T.BoxGeometry(sl*0.3,10,dep),mat('#6b747d',{metalness:0.5,roughness:0.5}));sp.position.set(s0.xe-sl*0.15,0,-GAP+dep/2)}// soporte en la culata, lejos de la cadena
     const pis=add(new T.CylinderGeometry(s0.pw/2,s0.pw/2,s0.pl,32).rotateZ(-Math.PI/2),mat('#c4cad0',{metalness:0.8,roughness:0.3}));
     const rod=add(new T.BoxGeometry(1,rw,4),mat('#6f7780',{metalness:0.7,roughness:0.35}));
     const cp=add(new T.CylinderGeometry(rw*0.62,rw*0.62,zr-THK/2+4,16).rotateX(Math.PI/2),mat('#2a2c30',{metalness:0.6,roughness:0.4}));
@@ -1444,7 +1493,7 @@ function init3D(T,OrbitControls,RoomEnvironment){
     const d=r/Math.tan(cam.fov*Math.PI/360)*1.05,dir=new T.Vector3(0.55,0.42,1).normalize();ctl.target.copy(c);cam.position.copy(c).addScaledVector(dir,d);cam.near=d/50;cam.far=d*30;cam.updateProjectionMatrix();
     sun.position.set(c.x+r*1.2,c.y+r*2.2,c.z+r*2.4);sun.target.position.copy(c);const sc=sun.shadow.camera,e=r*1.6;sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.near=1;sc.far=r*8;sc.updateProjectionMatrix();V.lastDx=car?car.dx:0}
   function resize(){const w=cvs.clientWidth,h=cvs.clientHeight;if(!w||!h)return;if(cvs.width!==Math.round(w*rd.getPixelRatio())||cvs.height!==Math.round(h*rd.getPixelRatio())){rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}}
-  V.loop=()=>{if(!V.on)return;const key=JSON.stringify([gears,chains,car&&car.obst,motorId,mechs.map(({u,k,...m})=>m)]);if(key!==V.key){V.key=key;build()}
+  V.loop=()=>{if(!V.on)return;const key=JSON.stringify([gears,chains,car&&car.obst,motorId,mechs.map(({u,k,at,at0,sp,bs,ph,...m})=>m)]);if(key!==V.key){V.key=key;build()}
     resize();place();if(V.fitNext){V.fitNext=false;fit3()}
     if(car){const d=car.dx-V.lastDx;V.lastDx=car.dx;if(d){ctl.target.x+=d;cam.position.x+=d;sun.position.x+=d;sun.target.position.x+=d}}
     for(const{g,o}of V.items){const a=ANG.has(g.id)?ANG.get(g.id):(g.rest||0);if(isW(g)){o.rotation.z=-(g.ax||0);o.userData.spin.rotation.x=a}else o.rotation.z=-a}for(const f of V.dyn)f();
