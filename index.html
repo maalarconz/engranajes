@@ -49,8 +49,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .v3{position:absolute;inset:0;z-index:5;background:var(--paper)}.v3[hidden]{display:none}.v3 canvas{width:100%;height:100%;display:block;touch-action:none}
 .v3bar{position:absolute;right:10px;top:10px;display:flex;gap:6px}.v3bar button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600}
 .v3hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}.v3msg{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--mute);pointer-events:none}
-.tools .lvl{flex:none}.tools .lvl button{min-width:0}
-.warn{position:absolute;left:12px;top:66px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
+.lvcard{padding:10px 16px}.lvt{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:20px;font-weight:600;margin-right:6px}
+.warn{position:absolute;left:12px;top:12px;max-width:60%;background:var(--motor);color:#fff;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;display:none}
 </style>
 
 <main>
@@ -61,7 +61,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <input type="text" class="labed" id="labEd" maxlength="80" aria-label="Texto de la etiqueta" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off">
     <input type="text" class="labed" id="dimEd" inputmode="decimal" size="7" aria-label="Valor de la cota en mm" autocomplete="off">
     <div class="tools">
-      <div class="seg lvl" role="group" aria-label="Nivel"><button id="lvB" aria-pressed="true" title="Nivel básico: engranajes, poleas, ruedas de fricción, cadenas y correas">Básico</button><button id="lvA" aria-pressed="false" title="Nivel avanzado: añade cremalleras, bielas y pistones">Avanzado</button></div>
       <button id="drawBtn" aria-pressed="false" title="Dibujar una rueda (tecla D)">✎ Dibujar</button>
       <button id="shpBtn" hidden aria-pressed="false" title="Dibujar a mano alzada una forma cerrada, que se simplifica a lados rectos (tecla F)">⬠ Forma</button>
       <button id="labBtn" aria-pressed="false" title="Añadir una etiqueta de texto (tecla T)">Aa Etiqueta</button>
@@ -110,6 +109,7 @@ select{width:100%}
 .empty{color:var(--mute);font-size:14px;margin:0}
 </style>
   <aside>
+    <div class="card lvcard"><div class="row" style="margin:0"><span class="lvt">Nivel</span><div class="seg lvl" role="group" aria-label="Nivel"><button id="lvB" aria-pressed="true" title="Nivel básico: engranajes, poleas, ruedas de fricción, cadenas y correas">Básico</button><button id="lvA" aria-pressed="false" title="Nivel avanzado: añade cremalleras, bielas y pistones">Avanzado</button></div></div></div>
     <details class="card read" id="readD">
       <summary><span class="lbl">Velocidad de salida</span><b id="outMini">—</b><span class="chev" aria-hidden="true"></span></summary>
       <div class="big" id="outV">—</div>
