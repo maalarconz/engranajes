@@ -125,7 +125,7 @@ select{width:100%}
     <div class="card">
       <h2>Motor</h2>
       <div class="row"><div class="seg" role="group" aria-label="Dónde va montado el motor"><button id="mFix" title="El motor va anclado al plano, en el eje de la rueda motora">Motor fijo</button><button id="mCar" title="El motor y todo el mecanismo van montados en un chasis con dos neumáticos">Vehículo con chasis</button></div></div>
-      <div class="row"><button class="btn motor" id="bWorm" style="flex:1" title="Empieza el mecanismo con un tornillo sin fin movido por el motor, que hace girar una corona (rueda dentada)">⚙ Tornillo sin fin con motor</button></div>
+      <div class="row" id="wormRow" style="display:none"><button class="btn motor" id="bWorm" style="flex:1" title="Empieza el mecanismo con un tornillo sin fin movido por el motor, que hace girar una corona (rueda dentada)">⚙ Tornillo sin fin con motor</button></div>
       <div class="row" id="carRow" style="display:none"><span id="carInfo" style="flex:1;font-size:14px"></span><button class="btn" id="carReset" title="Devolver el vehículo a su posición de partida">Volver al inicio</button></div>
       <div class="row"><label for="rpmR">Velocidad de la rueda motora (rpm)</label>
         <input type="range" id="rpmR" min="1" max="3000" step="1"><input type="number" id="rpmN" min="1" max="10000" step="1"></div>
@@ -212,8 +212,6 @@ select{width:100%}
         <option value="friction">Ruedas de fricción 160 → 80 → 120</option>
         <option value="fricgear">Fricción + engranajes en el mismo eje</option>
         <option value="lock">Triángulo bloqueado</option>
-        <option value="worm">Tornillo sin fin y corona (i = 40)</option>
-        <option value="wormtrain">Tornillo sin fin + tren de engranajes (i = 60)</option>
         <option value="car">Vehículo: motor y correa a la rueda trasera</option>
         <option value="carobs">Vehículo con obstáculos (escalón, rampa, zanja…)</option>
         <option value="cartrk">Vehículo oruga con obstáculos</option>
@@ -224,6 +222,8 @@ select{width:100%}
           <option value="piston">Biela, manivela y pistón</option>
           <option value="vtwin">Motor en V: dos pistones en la misma manivela</option>
           <option value="opp">Dos pistones opuestos con correa</option>
+          <option value="worm">Tornillo sin fin y corona (i = 40)</option>
+          <option value="wormtrain">Tornillo sin fin + tren de engranajes (i = 60)</option>
         </optgroup>
       </select></div>
       <div class="row"><button class="btn" id="openBtn" style="flex:1" hidden title="Abrir un diseño guardado en un fichero .json (también puedes arrastrarlo al lienzo)">📂 Abrir…</button><button class="btn" id="saveBtn" style="flex:1" hidden title="Guardar todo el diseño en un fichero .json (Ctrl+S)">💾 Guardar…</button></div>
@@ -487,7 +487,7 @@ function drawMech(m,g,on){const rk=m.type==='rack',c=rk?m:P.get(g.id);if(!c)retu
   ctx.strokeStyle='rgba(0,0,0,.55)';ctx.lineWidth=1/view.s;ctx.strokeRect(s.xs,-hw-wt,s.xe-s.xs+6,s.pw+2*wt);
   if(on){ctx.beginPath();ctx.rect(s.xs-5/view.s,-hw-wt-5/view.s,s.xe-s.xs+6+10/view.s,s.pw+2*wt+10/view.s);ctx.strokeStyle=out;ctx.lineWidth=2.5/view.s;ctx.stroke()}
   ctx.restore()}
-let exAdvEl=null;function setLevel(lv){level=lv;const ex=$('ex'),og=exAdvEl||(exAdvEl=$('exAdv'));if(lv==='basic'){og.remove();if(selM!=null)selM=null;if(newMech)setKind('gear');if(mechs.length)toast('Nivel básico: las cremalleras y pistones siguen en el plano; vuelve al nivel avanzado para editarlos.')}else if(!og.parentNode)ex.append(og);dirtyUI=true}
+let exAdvEl=null;function setLevel(lv){level=lv;$('wormRow').style.display=lv==='basic'?'none':'';/* el tornillo sin fin es del nivel avanzado */const ex=$('ex'),og=exAdvEl||(exAdvEl=$('exAdv'));if(lv==='basic'){og.remove();if(selM!=null)selM=null;if(newMech)setKind('gear');if(mechs.length)toast('Nivel básico: las cremalleras y pistones siguen en el plano; vuelve al nivel avanzado para editarlos.')}else if(!og.parentNode)ex.append(og);dirtyUI=true}
 function addAxle(to,spec){snapshot();const g=addGear({...spec,parent:to.id,rel:'axle'});sel=g.id;changed()}
 /* ---------- etiquetas libres ---------- */
 const LF=15;// tamaño de letra de las etiquetas, en unidades del plano
@@ -1286,7 +1286,7 @@ function parseDesign(txt){let o;try{o=JSON.parse(txt)}catch(e){throw Error('El f
     nid:Math.max(maxId+1,Number.isInteger(o.nid)?o.nid:0),ci:Number.isInteger(o.ci)?o.ci:G.length,sim:num(o.sim)&&o.sim>0&&o.sim<=1?o.sim:null,car:cr,mechs:Mc}}
 function loadDesign(txt,name){let d;try{d=parseDesign(txt)}catch(e){toast(e.message+' No se ha cambiado nada.');return}
   if(editing)closeEditor(false);setDraw(false);setLabelMode(false);setShapeMode(false);snapshot();
-  ({gears,chains,labels,shapes,motorId,outId,rpm,dir,nid,ci,car,mechs}=d);if(d.sim)sim=d.sim;sel=selL=selS=selM=null;rev=1;if(mechs.length)setLevel('advanced');changed();fit();dirtyUI=true;
+  ({gears,chains,labels,shapes,motorId,outId,rpm,dir,nid,ci,car,mechs}=d);if(d.sim)sim=d.sim;sel=selL=selS=selM=null;rev=1;if(mechs.length||gears.some(isW))setLevel('advanced');changed();fit();dirtyUI=true;
   toast('Diseño «'+(name||'fichero')+'» abierto.')}
 function openFile(f){if(!f||$('openBtn').hidden)return;if(f.size>5e6){toast('El fichero es demasiado grande para ser un diseño.');return}
   const rd=new FileReader();rd.onload=()=>loadDesign(String(rd.result),f.name);rd.onerror=()=>toast('No se ha podido leer el fichero.');rd.readAsText(f)}
