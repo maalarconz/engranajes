@@ -1197,8 +1197,7 @@ function stopPaste(){pasting=null;$('stage').classList.remove('pasting')}
 // posición en el chasis donde quedaría el centro de la copia
 function pasteSpot(){const p=toCar(pasting),c=snapCorr(clip.gears.map(a=>({g:a.g,x:a.x+p.x,y:a.y+p.y,l:a.l})),new Set(),clip.gears.some(a=>a.mot));return{x:p.x+c.x,y:p.y+c.y}}
 function pasteClip(){if(gears.length+clip.gears.length>500){stopPaste();toast('Hay demasiadas ruedas en el plano: no se puede pegar.');return}
-  layout();const o=pasteSpot(),keys=[],ids=new Map(),c=JSON.parse(JSON.stringify(clip));let worm=0,mot=0;snapshot();
-  const list=c.gears.filter(a=>{if(isW(a.g)&&gears.some(isW)){worm++;return false}return true});// solo puede haber un tornillo sin fin con motor
+  layout();const o=pasteSpot(),keys=[],ids=new Map(),c=JSON.parse(JSON.stringify(clip));let mot=0;snapshot();const list=c.gears;
   for(const a of list)ids.set(a.g.id,nid++);
   for(const a of list){const g=a.g,id=ids.get(g.id);g.id=id;if(g.parent!=null&&ids.has(g.parent))g.parent=ids.get(g.parent);else{g.parent=g.rel=null;g.l0=a.l}
     g.x=a.x+o.x;g.y=a.y+o.y;g.rest=a.ang;gears.push(g);keys.push('g'+id);MA.set(id,a.ang);
@@ -1207,8 +1206,8 @@ function pasteClip(){if(gears.length+clip.gears.length>500){stopPaste();toast('H
   for(const m of c.mechs){m.id=nextMid();if(m.type==='rack'){m.x+=o.x;m.y+=o.y;m.g=null}else m.g=ids.get(m.g);mechs.push(m);keys.push('m'+m.id)}
   for(const l of c.labels){const p=carPt({x:l.x+o.x,y:l.y+o.y}),id=labels.reduce((m,x)=>Math.max(m,x.id),0)+1;labels.push({id,text:l.text,...p});keys.push('l'+id)}
   for(const s of c.shapes){const id=shapes.reduce((m,x)=>Math.max(m,x.id),0)+1;shapes.push({id,pts:s.pts.map(p=>carPt({x:p.x+o.x,y:p.y+o.y}))});keys.push('s'+id)}
-  stopPaste();if(!keys.length)undoStack.pop();else{setSel(keys);if(level==='basic'&&(c.mechs.length||list.some(a=>isW(a.g))))setLevel('advanced');changed()}
-  toast((keys.length?'Copia pegada'+(mot?' con '+(mot>1?'sus propios motores':'su propio motor'):'')+'. Arrástrala para recolocarla.':'')+(worm?' El tornillo sin fin no se ha pegado: solo puede haber uno.':''))}
+  stopPaste();setSel(keys);if(level==='basic'&&(c.mechs.length||list.some(a=>isW(a.g))))setLevel('advanced');changed();
+  toast('Copia pegada'+(mot?' con '+(mot>1?'sus propios motores':'su propio motor'):'')+'. Arrástrala para recolocarla.')}
 // silueta de la copia bajo el cursor
 function drawGhost(col){const o=pasteSpot();ctx.save();ctx.translate(o.x,o.y);ctx.setLineDash([6/view.s,6/view.s]);ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=2/view.s;const pos=new Map(clip.gears.map(a=>[a.g.id,a]));
   const shape=f=>{ctx.beginPath();f();ctx.globalAlpha=.1;ctx.fill();ctx.globalAlpha=1;ctx.stroke()},bar=(x,y,th,a,b,u,v)=>{ctx.save();ctx.translate(x,y);ctx.rotate(th);shape(()=>ctx.rect(a,u,b-a,v-u));ctx.restore()};
