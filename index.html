@@ -326,13 +326,12 @@ function chainGeo(c){const mem=c.m.map(byId).filter(Boolean);let h=null;
   let sign=1;const e0=eng[0];for(let i=0;i<h.length;i++){const a=h[i],b=h[(i+1)%h.length];if(a.id===e0&&b.id===e0){const c0=P.get(e0);
     sign=((a.x-c0.x)*(b.y-a.y)-(a.y-c0.y)*(b.x-a.x))>0?1:-1;break}}
   return{h,eng,sign,len,cum,crossed:!!(c.type==='belt'&&c.cross&&mem.length===2&&h.length&&eng.length===2)}}
-// un engranaje (o neumático) solo puede llevar una cadena; para otra hay que montar otro engranaje en su eje
-const chained=id=>chains.some(c=>c.type!=='belt'&&chainGeo(c).eng.includes(id));
-const chainClash=c=>c.type==='belt'?[]:chainGeo(c).eng.filter(chained);
-// añade una cadena sin conflictos: las ruedas rodeadas que no toca quedan solo en la cadena que sí las toca
-function addChain(c){if(c.type!=='belt'){const eng=chainGeo(c).eng,ot=chains.filter(o=>o.type!=='belt');
-    c.m=c.m.filter(id=>eng.includes(id)||!ot.some(o=>o.m.includes(id)));for(const o of ot)o.m=o.m.filter(id=>!eng.includes(id));chains=chains.filter(o=>o.m.length>=2)}
-  chains.push(c)}
+// cada rueda solo puede llevar una cadena o correa; para otra hay que montar otra rueda en su eje
+const chained=id=>chains.some(c=>chainGeo(c).eng.includes(id));
+const chainClash=c=>chainGeo(c).eng.filter(chained);
+// añade una cadena o correa sin conflictos: las ruedas rodeadas que no toca quedan solo en la cadena que sí las toca
+function addChain(c){const eng=chainGeo(c).eng;c.m=c.m.filter(id=>eng.includes(id)||!chains.some(o=>o.m.includes(id)));
+  for(const o of chains)o.m=o.m.filter(id=>!eng.includes(id));chains=chains.filter(o=>o.m.length>=2);chains.push(c)}
 let wormLock=false;
 function solve(){layout();bad.clear();wormLock=false;const adj=new Map(gears.map(g=>[g.id,[]]));
   const link=(a,b,rel)=>{adj.get(a).push([b,rel]);adj.get(b).push([a,rel])};
@@ -802,7 +801,7 @@ function enclosedGears(raw){if(raw.length<10)return[];let x0=1e9,y0=1e9,x1=-1e9,
   const best=c=>c.grp.reduce((b,g)=>Math.abs(c.dm-R(g))<Math.abs(c.dm-R(b))?g:b);
   const np=cand.filter(c=>isP(best(c))).length,kind=np*2>=cand.length&&np>0?'pulley':'gear';
   const picks=[];for(const c of cand){const ok=c.grp.filter(g=>(kind==='pulley')===isP(g));if(!ok.length)return{err:kind==='pulley'?'Una correa solo puede unir poleas.':'Una cadena solo puede unir engranajes.'};
-    const free=kind==='gear'?ok.filter(g=>!chained(g.id)):ok;// en un eje con varios engranajes, mejor uno sin cadena
+    const free=ok.filter(g=>!chained(g.id));// en un eje con varias ruedas, mejor una sin cadena ni correa
     picks.push((free.length?free:ok).reduce((b,g)=>Math.abs(c.dm-R(g))<Math.abs(c.dm-R(b))?g:b))}picks.kind=kind;return picks}
 // eje principal de un trazo abierto: centro, dirección, extremos y desviación máxima respecto a la recta
 function strokeLine(raw){let cx=0,cy=0;raw.forEach(p=>{cx+=p.x;cy+=p.y});cx/=raw.length;cy/=raw.length;let sxx=0,sxy=0,syy=0;for(const p of raw){const x=p.x-cx,y=p.y-cy;sxx+=x*x;sxy+=x*y;syy+=y*y}
@@ -832,7 +831,7 @@ function addMechWithWheel(){const v=+$('newZ').value||0,cen=toCar({x:(cw/2-view.
   const r=Math.max(4,Math.min(200,(v||60)/2)),z=Math.max(30,Math.ceil(2*(r/0.8+1.6*M+1)/M));const g=addGear({z,x:cen.x-80,y:cen.y});if(motorId==null)motorId=g.id;layout();addPiston(g,2*r,true)}
 function finishStroke(raw){raw=raw.map(toCar);if(newMech){strokeMech(raw);return}const enc=enclosedGears(raw);if(enc.err){toast(enc.err);return}
   if(enc.length>=2){const id=chains.reduce((m,c)=>Math.max(m,c.id),0)+1,belt=enc.kind==='pulley',nm=belt?'Correa':'Cadena',nc={id,type:belt?'belt':'chain',m:enc.map(g=>g.id)},cl=chainClash(nc);
-    if(cl.length){const one=cl.length===1;toast((one?'La rueda '+cl[0]+' ya lleva':'Las ruedas '+cl.slice(0,-1).join(', ')+' y '+cl[cl.length-1]+' ya llevan')+' una cadena. Para poner otra, añade '+(one?'otro engranaje en su mismo eje.':'otros engranajes en sus mismos ejes.'));return}
+    if(cl.length){const one=cl.length===1;toast((one?'La '+(belt?'polea ':'rueda ')+cl[0]+' ya lleva':'Las '+(belt?'poleas ':'ruedas ')+cl.slice(0,-1).join(', ')+' y '+cl[cl.length-1]+' ya llevan')+' una '+nm.toLowerCase()+'. Para poner otra, añade '+(belt?(one?'otra polea en su mismo eje.':'otras poleas en sus mismos ejes.'):one?'otro engranaje en su mismo eje.':'otros engranajes en sus mismos ejes.'));return}
     snapshot();addChain(nc);changed();
     if(car&&trackChain(chains[chains.length-1])){dpose=null;toast('Oruga creada: la cadena envuelve los neumáticos y el vehículo apoya en toda su longitud.');return}
     const eng=CG.get(id).eng;toast(nm+' creada uniendo las ruedas '+eng.join(', ')+(eng.length<enc.length?' (las que quedan dentro no la tocan)':'')+(belt&&eng.length===2?'. Puedes cruzarla desde el panel.':''));return}
@@ -1298,7 +1297,7 @@ function loadDesign(txt,name){let d;try{d=parseDesign(txt)}catch(e){toast(e.mess
   ({gears,chains,labels,shapes,motorId,outId,rpm,dir,nid,ci,car,mechs}=d);if(d.sim)sim=d.sim;
   layout();const cs=chains;let drop=0;chains=[];for(const c of cs){if(chainClash(c).length)drop++;else addChain(c)}
   sel=selL=selS=selM=null;rev=1;if(mechs.length||gears.some(isW))setLevel('advanced');changed();fit();dirtyUI=true;
-  toast('Diseño «'+(name||'fichero')+'» abierto.'+(drop?' Se '+(drop===1?'ha quitado 1 cadena':'han quitado '+drop+' cadenas')+': cada engranaje solo puede llevar una.':''))}
+  toast('Diseño «'+(name||'fichero')+'» abierto.'+(drop?' Se '+(drop===1?'ha quitado 1 cadena o correa':'han quitado '+drop+' cadenas o correas')+': cada rueda solo puede llevar una.':''))}
 function openFile(f){if(!f||$('openBtn').hidden)return;if(f.size>5e6){toast('El fichero es demasiado grande para ser un diseño.');return}
   const rd=new FileReader();rd.onload=()=>loadDesign(String(rd.result),f.name);rd.onerror=()=>toast('No se ha podido leer el fichero.');rd.readAsText(f)}
 $('openBtn').onclick=()=>$('openFile').click();
