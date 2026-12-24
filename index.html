@@ -49,6 +49,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .v3{position:absolute;inset:0;z-index:5;background:var(--paper)}.v3[hidden]{display:none}.v3 canvas{width:100%;height:100%;display:block;touch-action:none}
 .v3bar{position:absolute;right:10px;top:10px;display:flex;gap:6px}.v3bar button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600}
 .v3hint{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}.v3msg{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;color:var(--mute);pointer-events:none}
+.v3note{position:absolute;left:12px;top:10px;max-width:min(46%,420px);padding:8px 12px;border:1px solid var(--line);border-left:4px solid #e08a1e;border-radius:8px;background:var(--card);color:var(--ink);font-size:13px;line-height:1.35;pointer-events:none}.v3note[hidden]{display:none}@media(max-width:700px){.v3note{top:62px;right:12px;max-width:none}}
 .lvcard{padding:10px 16px}.lvt{font-family:"Barlow Condensed",Barlow,sans-serif;font-size:20px;font-weight:600;margin-right:6px}
 .warn{position:absolute;left:12px;top:64px;max-width:min(60%,420px);background:var(--motor);color:#fff;padding:6px 34px 6px 10px;border-radius:8px;font-weight:600;font-size:13px;line-height:1.3;display:none;opacity:.92}
 .warn button{position:absolute;right:2px;top:2px;width:30px;height:30px;border:0;background:none;color:#fff;font-size:15px;cursor:pointer;border-radius:6px}.warn button:hover{background:rgba(255,255,255,.2)}
@@ -73,7 +74,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     </div>
     <div class="v3" id="v3" hidden><canvas id="v3cv" aria-label="Vista 3D del montaje"></canvas>
       <div class="v3bar"><button id="v3fit">Encuadrar</button><button id="v3close">✕ Volver al plano</button></div>
-      <div class="v3hint">Vista 3D · arrastra para girar · rueda o pellizco para acercar · botón derecho o dos dedos para desplazar</div><div class="v3msg" id="v3msg"></div></div>
+      <div class="v3hint">Vista 3D · arrastra para girar · rueda o pellizco para acercar · botón derecho o dos dedos para desplazar</div><div class="v3note" id="v3note" role="status" hidden></div><div class="v3msg" id="v3msg"></div></div>
     <div class="hint"><img src="ies.png"  width="75"><br><B>Departamento de Tecnologia:</B> <span id="hint" hidden>.</span></div>
   </section>
 
@@ -1452,7 +1453,7 @@ function init3D(T,OrbitControls,RoomEnvironment){
       V.dyn.push(()=>{const u=m.u||0,Tt=rackTeeth(m);body.scale.y=m.len;body.position.y=-u;mk.position.y=-u;
         for(let i=0;i<n;i++){const t=Tt[i];dummy.position.set(t?t.dx:0,t?-t.y:0,0);dummy.rotation.set(0,0,0);dummy.scale.setScalar(t?1:0);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix)}
         dummy.scale.setScalar(1);im.instanceMatrix.needsUpdate=true});return}
-    const s0=pst(m,g),sr=s0.pw/2+3,zr=THK/2+7+sr,sl=s0.xe-s0.xs,rw=s0.rw;// camisa entera por delante de la rueda y de su cadena o correa
+    const s0=pst(m,g),sr=s0.pw/2+3,zr=pstZ(m),sl=s0.xe-s0.xs,rw=s0.rw;// camisa entera por delante de la rueda y de su cadena o correa
     // camisa abierta por delante para ver el pistón, culata y soporte hasta la placa
     const sv=add(new T.CylinderGeometry(sr,sr,sl,40,1,true,Math.PI/2,Math.PI).rotateZ(-Math.PI/2),mat('#7d8791',{metalness:0.6,roughness:0.45,side:T.DoubleSide}));sv.position.set((s0.xs+s0.xe)/2,0,zr);
     const hd=add(new T.CylinderGeometry(sr+1.5,sr+1.5,6,40).rotateZ(-Math.PI/2),mat('#6b747d',{metalness:0.6,roughness:0.45}));hd.position.set(s0.xe+3,0,zr);
@@ -1476,14 +1477,43 @@ function init3D(T,OrbitControls,RoomEnvironment){
     for(let it=0,ch=true;ch&&it<100;it++){ch=false;
       for(const m of groups){const z=Math.max(...m.map(id=>ZD.get(id)));for(const id of m)if(ZD.get(id)<z){ZD.set(id,z);ch=true}}
       for(const s of shafts.values())for(let k=1;k<s.length;k++){const z=ZD.get(s[k-1].id)+GAP;if(ZD.get(s[k].id)<z){ZD.set(s[k].id,z);ch=true}}}}
+  /* doble pared: cada eje se apoya en la pared trasera y en la delantera, que queda por delante de la pieza que más sobresale */
+  const WALL=5,pstZ=m=>THK/2+10+pstW(m)/2;// pstZ: distancia de la rueda a la línea del pistón
+  const lineM=new T.LineBasicMaterial({color:'#5f8fae',transparent:true,opacity:0.75});
+  function frontZ(){let z=0;for(const g of gears)z=Math.max(z,ZD.get(g.id)+(isT(g)?TW/2+3:isW(g)?Math.max(OR(g)+6,g.id===motorId?26:0):THK/2+4));
+    for(const m of mechs)if(m.type==='piston'&&ZD.has(m.g))z=Math.max(z,ZD.get(m.g)+pstZ(m)+pstW(m)/2+5);else if(m.type==='rack')z=Math.max(z,rackZ(m)+THK/2+4);return z+12}
+  const rackZ=m=>m.g!=null&&ZD.has(m.g)?ZD.get(m.g):(m.l0||0)*GAP;
+  // pieza que ocupa el punto (x,y), con holgura r, por delante de la profundidad z (null si el paso está libre)
+  function blocker(x,y,r,z,own){const q={x,y};
+    for(const g of gears){if(own.includes(g.id)||ZD.get(g.id)<=z)continue;const p=P.get(g.id);
+      if(isW(g)){const c=Math.cos(g.ax||0),n=Math.sin(g.ax||0),h=wHL(g)+18,h0=h+(g.id===motorId?WMOT:0);if(segDist(q,{x:p.x-h0*c,y:p.y-h0*n},{x:p.x+h*c,y:p.y+h*n})<(g.id===motorId?26:OR(g)+6)+r)return'el tornillo sin fin'}
+      else if(Math.hypot(p.x-x,p.y-y)<OR(g)+(tracksOn&&isT(g)?TK:0)+r)return'la rueda '+g.id}
+    for(const c of chains){const h=(CG.get(c.id)||{}).h;if(!h||!h.length||Math.max(...c.m.map(id=>ZD.has(id)?ZD.get(id):-1e9))<=z)continue;const w=(car&&trackChain(c)?TK:M*1.2)+r;
+      for(let i=0;i<h.length;i++)if(segDist(q,h[i],h[(i+1)%h.length])<w)return c.type==='belt'?'la correa':'la cadena'}
+    for(const m of mechs){const rk=m.type==='rack';if(!rk&&(own.includes(m.g)||!ZD.has(m.g)))continue;if((rk?rackZ(m):ZD.get(m.g)+pstZ(m))<=z)continue;const t=mechPts(m,true);if(t.length<4)continue;
+      const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),half=Math.hypot(t[1].x-t[0].x,t[1].y-t[0].y)/2;if(segDist(q,rk?mid(t[0],t[1]):P.get(m.g),mid(t[2],t[3]))<half+r)return rk?'la cremallera':'el pistón'}
+    return null}
+  // casquillo de bronce pegado a la cara z de una pared; d = lado hacia el que sobresale
+  function bush(par,x,y,r,z,d){const e=r+Math.max(3,r*0.45),b=new T.Mesh(lathe([[r,0],[e,0],[e,3],[r,3],[r,0]],40),mat('#c98a3c',{metalness:0.75,roughness:0.35,side:T.DoubleSide}));b.position.set(x,y,d>0?z:z-3);b.castShadow=b.receiveShadow=true;par.add(b)}
   function build(){root.clear();V.items=[];V.dyn=[];solve();depths();const zs=gears.map(g=>ZD.get(g.id)),zMax=Math.max(0,...zs);
     V.mech=new T.Group();V.inner=new T.Group();V.mech.add(V.inner);root.add(V.mech);const grp=V.inner;
     for(const g of gears){const p=P.get(g.id),o=wheel(g);o.position.set(p.x,-p.y,ZD.get(g.id));grp.add(o);V.items.push({g,o})}
-    // ejes: uno por cada posición, desde la placa hasta la rueda más alta que lleve
-    const ax=new Map();for(const g of gears){if(isW(g))continue;const p=P.get(g.id),k=Math.round(p.x)+','+Math.round(p.y),hb=(isT(g)?tirePath(g.d):isF(g)?frictionPath(g.d):isP(g)?pulleyPath(g.d):gearPath(g.z)).hub,a=ax.get(k)||{x:p.x,y:p.y,z:-1e9,hub:1e9,tire:false};
-      a.z=Math.max(a.z,ZD.get(g.id));a.hub=Math.min(a.hub,hb);a.tire=a.tire||isT(g);ax.set(k,a)}
-    const back=-GAP;for(const a of ax.values()){const top=a.z+(a.tire?TW/2:THK/2)+5,len=top-back+12,s=new T.Mesh(new T.CylinderGeometry(a.hub*0.92,a.hub*0.92,len,24).rotateX(Math.PI/2),mat('#c9ced4',{metalness:0.9,roughness:0.25}));
-      s.position.set(a.x,-a.y,top-len/2);s.castShadow=true;grp.add(s);const nut=new T.Mesh(new T.CylinderGeometry(a.hub*1.35,a.hub*1.35,3,6).rotateX(Math.PI/2),mat('#8b9096',{metalness:0.8,roughness:0.35}));nut.position.set(a.x,-a.y,top-1);grp.add(nut)}
+    // ejes: uno por cada posición, apoyado en las dos paredes (la trasera, opaca, y la delantera, transparente)
+    const ax=new Map();for(const g of gears){if(isW(g))continue;const p=P.get(g.id),k=Math.round(p.x)+','+Math.round(p.y),hb=(isT(g)?tirePath(g.d):isF(g)?frictionPath(g.d):isP(g)?pulleyPath(g.d):gearPath(g.z)).hub,a=ax.get(k)||{x:p.x,y:p.y,z:-1e9,hub:1e9,tire:false,ids:[],g:null};
+      if(ZD.get(g.id)>a.z)a.g=g;a.z=Math.max(a.z,ZD.get(g.id));a.hub=Math.min(a.hub,hb);a.tire=a.tire||isT(g);a.ids.push(g.id);ax.set(k,a)}
+    const back=-GAP,front=frontZ(),steel=mat('#c9ced4',{metalness:0.9,roughness:0.25}),free=[];
+    const cyl=(par,x,y,r,z0,z1,m,seg=24)=>{const c=new T.Mesh(new T.CylinderGeometry(r,r,z1-z0,seg).rotateX(Math.PI/2),m);c.position.set(x,y,(z0+z1)/2);c.castShadow=c.receiveShadow=true;par.add(c);return c};
+    for(const a of ax.values()){const r=a.hub*0.92,top=a.z+(a.tire?TW/2:THK/2)+5,cover=blocker(a.x,a.y,r+1,a.z,a.ids),end=cover?top:front+WALL+5,ps=mechs.filter(m=>m.type==='piston'&&a.g&&m.g===a.g.id);
+      a.r=r;a.free=!!cover;if(cover)free.push([a,cover]);
+      if(ps.length){// cigüeñal: la biela pasa por delante del eje, así que este sigue al otro lado de la muñequilla, unido por un brazo
+        const web=a.z+Math.max(...ps.map(pstZ))+5,o=new T.Group(),am=mat('#6f7780',{metalness:0.7,roughness:0.35});o.position.set(a.x,-a.y,0);grp.add(o);V.items.push({g:a.g,o});
+        for(const m of ps){const w=rodW(m)*1.5,arm=new T.Mesh(new T.BoxGeometry(m.r,w,5),am),c=Math.cos(m.a0),n=-Math.sin(m.a0);arm.position.set(m.r/2*c,m.r/2*n,web+2.5);arm.rotation.z=-m.a0;arm.castShadow=true;o.add(arm);
+          cyl(o,m.r*c,m.r*n,w/2,web,web+5,am);cyl(o,m.r*c,m.r*n,rodW(m)*0.62,a.z+THK/2,web+5.6,mat('#2a2c30',{metalness:0.6,roughness:0.4}),16)}
+        cyl(o,0,0,Math.max(r*1.3,rodW(ps[0])*0.75),web,web+5.4,am);cyl(grp,a.x,-a.y,r,back-7,a.z+THK/2+1,steel);if(!cover)cyl(grp,a.x,-a.y,r,web+5,end,steel)}
+      else{cyl(grp,a.x,-a.y,r,back-7,end,steel);cyl(grp,a.x,-a.y,a.hub*1.35,top-2.5,top+0.5,mat(cover?'#e08a1e':'#8b9096',{metalness:0.8,roughness:0.35}),6)}
+      // casquillos: los dos puntos de apoyo del eje
+      bush(grp,a.x,-a.y,r,back,1);if(!cover){bush(grp,a.x,-a.y,r,front,-1);bush(grp,a.x,-a.y,r,front+WALL,1)}}
+    const nt=$('v3note');nt.hidden=!free.length;nt.textContent=free.length?free.map(([a,c])=>'El eje de la rueda '+a.ids.join(' y ')+' solo tiene un apoyo: '+c+' le tapa el paso hasta la pared delantera.').join(' '):'';
     for(const c of chains){if(car&&trackChain(c))track3D(c,grp);else chain3D(c,grp)}
     for(const m of mechs)mech3D(m,grp);
     // placa (o chasis) donde van los ejes
@@ -1493,17 +1523,28 @@ function init3D(T,OrbitControls,RoomEnvironment){
     if(isFinite(x0)){const m=car?18:40,w=x1-x0+2*m,hh=y1-y0+2*m,s=new T.Shape(),X=x0-m,Y=-(y1+m),rr=car?14:10;
       s.moveTo(X+rr,Y);s.lineTo(X+w-rr,Y);s.quadraticCurveTo(X+w,Y,X+w,Y+rr);s.lineTo(X+w,Y+hh-rr);s.quadraticCurveTo(X+w,Y+hh,X+w-rr,Y+hh);s.lineTo(X+rr,Y+hh);s.quadraticCurveTo(X,Y+hh,X,Y+hh-rr);s.lineTo(X,Y+rr);s.quadraticCurveTo(X,Y,X+rr,Y);
       for(const a of ax.values())circ(s,a.x,-a.y,a.hub*0.92);
-      const pl=new T.Mesh(ext(s,6),mat(car?'#7d8791':'#d8ccb0',car?{metalness:0.6,roughness:0.5}:{metalness:0,roughness:0.85}));pl.position.z=back-3;pl.receiveShadow=true;pl.castShadow=!!car;grp.add(pl);V.plate={x0:X,x1:X+w,y0:Y,y1:Y+hh}}
+      const shp=s.clone();shp.holes=[];for(const a of ax.values())if(!a.free)circ(shp,a.x,-a.y,a.r);
+      const pl=new T.Mesh(ext(s,6),mat(car?'#7d8791':'#d8ccb0',car?{metalness:0.6,roughness:0.5}:{metalness:0,roughness:0.85}));pl.position.z=back-3;pl.receiveShadow=true;pl.castShadow=!!car;grp.add(pl);V.plate={x0:X,x1:X+w,y0:Y,y1:Y+hh};
+      // pared delantera transparente, para ver el mecanismo, con el canto marcado
+      const gl=new T.Mesh(new T.ExtrudeGeometry(shp,{depth:WALL,bevelEnabled:false,curveSegments:24}),mat('#a9cfe6',{metalness:0,roughness:0.12,transparent:true,opacity:0.2,depthWrite:false}));gl.position.z=front;gl.renderOrder=2;grp.add(gl);
+      const out=s.getPoints(12);for(const z of[front,front+WALL]){const l=new T.LineLoop(new T.BufferGeometry().setFromPoints(out.map(q=>new T.Vector3(q.x,q.y,z))),lineM);l.renderOrder=3;grp.add(l)}
+      // separadores en las esquinas: si alguno estorba a una pieza, se corre por el borde hasta un sitio libre
+      const ins=car?11:16;for(const sy of[0,1])for(const sx of[0,1]){const y=sy?Y+hh-ins:Y+ins;for(let t=0;t<w/2-ins-12;t+=6){const x=sx?X+w-ins-t:X+ins+t;if(blocker(x,-y,8,-1e9,[]))continue;
+        cyl(grp,x,y,5,back,front,mat('#8b9096',{metalness:0.7,roughness:0.35}));cyl(grp,x,y,7.5,front+WALL,front+WALL+3.5,mat('#6b747d',{metalness:0.7,roughness:0.35}),6);break}}}
     // motor eléctrico detrás del eje motor
     const mo=motorId!=null&&byId(motorId);if(mo&&!isW(mo)){const p=P.get(mo.id),mb=new T.Group(),body=new T.Mesh(new T.CylinderGeometry(26,26,52,40).rotateX(Math.PI/2),mat('#d7262e',{metalness:0.35,roughness:0.45}));
       const cap=new T.Mesh(new T.CylinderGeometry(22,22,6,40).rotateX(Math.PI/2),mat('#9aa0a8',{metalness:0.8,roughness:0.3}));cap.position.z=-29;mb.add(body,cap);mb.position.set(p.x,-p.y,back-6-26);body.castShadow=true;grp.add(mb)}
-    if(car){const b=carBox(),zf=zMax+TW;terrain(root,(b?b.x0:0)+car.dx-3000,(b?b.x1:0)+car.dx+6000,-GAP-120,zf+120)}
+    if(car){const b=carBox(),zf=front;terrain(root,(b?b.x0:0)+car.dx-3000,(b?b.x1:0)+car.dx+6000,-GAP-120,zf+120)}
     V.zMax=zMax}
   function place(){if(!car){V.mech.position.set(0,0,0);V.mech.rotation.z=0;V.inner.position.set(0,0,0);return}
     const q=pose;if(q&&q.a){V.mech.position.set(car.dx+jx+q.px,(q.lift||0)-q.py,0);V.mech.rotation.z=-q.a;V.inner.position.set(-q.px,q.py,0)}
     else{V.mech.position.set(car.dx+jx,q?q.lift:0,0);V.mech.rotation.z=0;V.inner.position.set(0,0,0)}}
   function fit3(){const box=new T.Box3().setFromObject(V.mech),c=box.getCenter(new T.Vector3()),sz=box.getSize(new T.Vector3()),r=Math.max(sz.x,sz.y,sz.z*2,200)*0.5;
-    const d=r/Math.tan(cam.fov*Math.PI/360)*1.05,dir=new T.Vector3(0.55,0.42,1).normalize();ctl.target.copy(c);cam.position.copy(c).addScaledVector(dir,d);cam.near=d/50;cam.far=d*30;cam.updateProjectionMatrix();
+    let d=r/Math.tan(cam.fov*Math.PI/360)*1.05,dir=new T.Vector3(0.55,0.42,1).normalize();ctl.target.copy(c);
+    // se aleja lo justo para que quepan las ocho esquinas (la pared delantera queda más cerca de la cámara)
+    for(let i=0;i<20;i++){cam.position.copy(c).addScaledVector(dir,d);cam.near=d/50;cam.far=d*30;cam.lookAt(c);cam.updateMatrixWorld();cam.updateProjectionMatrix();let k=0;
+      for(let n=0;n<8;n++){const v=new T.Vector3(n&1?box.max.x:box.min.x,n&2?box.max.y:box.min.y,n&4?box.max.z:box.min.z).project(cam);k=Math.max(k,Math.abs(v.x),Math.abs(v.y))}
+      if(k<=0.97)break;d*=1.05}
     sun.position.set(c.x+r*1.2,c.y+r*2.2,c.z+r*2.4);sun.target.position.copy(c);const sc=sun.shadow.camera,e=r*1.6;sc.left=-e;sc.right=e;sc.top=e;sc.bottom=-e;sc.near=1;sc.far=r*8;sc.updateProjectionMatrix();V.lastDx=car?car.dx:0}
   function resize(){const w=cvs.clientWidth,h=cvs.clientHeight;if(!w||!h)return;if(cvs.width!==Math.round(w*rd.getPixelRatio())||cvs.height!==Math.round(h*rd.getPixelRatio())){rd.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}}
   V.loop=()=>{if(!V.on)return;const key=JSON.stringify([gears,chains,car&&car.obst,motorId,mechs.map(({u,k,at,at0,sp,bs,ph,...m})=>m)]);if(key!==V.key){V.key=key;build()}
